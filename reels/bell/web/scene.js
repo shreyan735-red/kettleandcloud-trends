@@ -1,13 +1,14 @@
-// "The bell rang twice": a blocky 3D story reel (voxel town, sunset to night).
+// "The bell rang twice": blocky 3D story reel, styled after the "town wakes up every 100 years" reference:
+// rounded voxel people, striped lime lawns, flower fields, white path stones, pastel sky, soft light.
 // Every frame is a pure function of time; renderFrame(f) draws frame f at 30 fps.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from './addons/RoundedBoxGeometry.js';
 
 const W = 1080, H = 1920, FPS = 30, DUR = 11.0;
 window.TOTAL_FRAMES = Math.round(DUR * FPS);
 
 // ---------- helpers ----------
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const lerp = (a, b, t) => a + (b - a) * t;
 const io = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 const outC = t => 1 - Math.pow(1 - t, 3);
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -17,208 +18,288 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(W, H);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const out = document.createElement('canvas'); out.width = W; out.height = H; document.body.appendChild(out);
 const octx = out.getContext('2d');
-
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(42, W / H, .1, 600);
+const camera = new THREE.PerspectiveCamera(40, W / H, .1, 700);
 
 // ---------- textures ----------
-function pixelTex(w, h, fn, rep) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
-  const r = rng(w * 7 + h);
-  for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) { x.fillStyle = fn(r, i, j); x.fillRect(i, j, 1, 1); }
-  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; if (rep) t.repeat.set(rep[0], rep[1]); t.colorSpace = THREE.SRGBColorSpace; return t;
+function canvasTex(w, h, draw, rep, nearest) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (rep) t.repeat.set(rep[0], rep[1]); if (nearest) t.magFilter = THREE.NearestFilter; return t;
 }
-const grassCols = ['#79c043', '#6db83c', '#86c94c', '#64ad37', '#8fd255', '#72bb40'];
-const grassTex = pixelTex(32, 32, r => grassCols[Math.floor(r() * grassCols.length)], [90, 90]);
-const pathTex = pixelTex(16, 16, r => ['#a89a86', '#9b8d79', '#b3a690', '#8f826f'][Math.floor(r() * 4)], [2, 40]);
-const stoneTex = pixelTex(16, 16, r => ['#b9b6ae', '#aaa79f', '#c4c1b8', '#9e9b93'][Math.floor(r() * 4)], [2, 6]);
-function skyTex(top, mid, bot) {
-  const c = document.createElement('canvas'); c.width = 4; c.height = 512; const x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, top); g.addColorStop(.62, mid); g.addColorStop(1, bot);
-  x.fillStyle = g; x.fillRect(0, 0, 4, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+// mown lawn: two soft bands + a little speckle
+const grassTex = canvasTex(64, 64, (x, w, h) => {
+  x.fillStyle = '#84d24c'; x.fillRect(0, 0, w, h); x.fillStyle = '#78c645'; x.fillRect(0, 0, w, h / 2);
+  const r = rng(3); for (let i = 0; i < 260; i++) { x.fillStyle = r() > .5 ? 'rgba(255,255,255,.05)' : 'rgba(0,60,0,.05)'; x.fillRect(r() * w, r() * h, 2, 2); }
+}, [60, 60]);
+const pathTex = canvasTex(64, 64, (x, w, h) => {
+  x.fillStyle = '#d3cec5'; x.fillRect(0, 0, w, h); const r = rng(4);
+  for (let i = 0; i < 40; i++) { x.fillStyle = r() > .5 ? 'rgba(255,255,255,.12)' : 'rgba(80,70,60,.08)'; x.fillRect(r() * w, r() * h, 6 + r() * 10, 4 + r() * 6); }
+}, [1, 24]);
+const woodTex = canvasTex(64, 64, (x, w, h) => {
+  for (let i = 0; i < 8; i++) { x.fillStyle = ['#b98552', '#ad7a49', '#c08d5a'][i % 3]; x.fillRect(0, i * 8, w, 8); x.fillStyle = 'rgba(60,35,15,.35)'; x.fillRect(0, i * 8 + 7, w, 1); }
+}, [4, 3]);
+function skyTex(stops, stars) {
+  return canvasTex(256, 1024, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); stops.forEach(([p, c]) => g.addColorStop(p, c)); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    if (stars) { const r = rng(9); for (let i = 0; i < 160; i++) { const sy = r() * h * .55; x.fillStyle = `rgba(255,255,255,${.4 + r() * .6})`; x.fillRect(r() * w, sy, r() > .9 ? 2 : 1, r() > .9 ? 2 : 1); }
+      x.fillStyle = '#f4f1e2'; x.beginPath(); x.arc(190, 140, 14, 0, 7); x.fill(); }
+  });
 }
-const SKY = { dusk: skyTex('#6f78b4', '#d99a9a', '#f6b98a'), night: skyTex('#070b1e', '#152045', '#2b3866') };
-
-// ---------- materials ----------
-const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .9, metalness: 0, ...o });
-const mat = {
-  grass: M('#ffffff', { map: grassTex }), path: M('#ffffff', { map: pathTex }), stone: M('#ffffff', { map: stoneTex }),
-  wallA: M('#ece6d8'), wallB: M('#e2dccd'), wallC: M('#efe9dd'), roof: M('#59709f'), roof2: M('#4f6390'),
-  door: M('#5b3a26'), frame: M('#f4f1ea'), trunk: M('#6b4a2d'), leaf: M('#5fae3a'), leaf2: M('#4f9a31'),
-  win: M('#ffcf7a', { emissive: new THREE.Color('#ffb44f'), emissiveIntensity: 0 }), glassDay: M('#9fb7c9'),
-  bell: new THREE.MeshStandardMaterial({ color: '#d9a33a', roughness: .35, metalness: .85 }), wood: M('#8a6440'),
-  lampGlass: M('#fff1c8', { emissive: new THREE.Color('#ffcf7a'), emissiveIntensity: 0 }), dark: M('#2b2b33'),
-  hill: M('#7cb04a'), hill2: M('#6a9c3e'),
+const SKY = {
+  dusk: skyTex([[0, '#8f97dc'], [.45, '#b7a6d8'], [.75, '#e8b4b8'], [1, '#f6c8a4']]),
+  night: skyTex([[0, '#050a1f'], [.5, '#0f1c3e'], [1, '#22385a']], true),
 };
 
-// ---------- world ----------
-const box = (w, h, d, m, x, y, z, parent = scene) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat.grass); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-const path = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 90), mat.path); path.rotation.x = -Math.PI / 2; path.position.set(0, .02, -10); path.receiveShadow = true; scene.add(path);
+// ---------- materials ----------
+const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, metalness: 0, ...o });
+const mat = {
+  grass: M('#ffffff', { map: grassTex }), path: M('#ffffff', { map: pathTex }), stone: M('#e7e4dd'), pebble: M('#f4f3ef'),
+  wallA: M('#eef0f3'), wallB: M('#e9e5dd'), wallC: M('#f3f1ec'), roof: M('#5f86cc'), roof2: M('#5378bd'),
+  door: M('#86593a'), frame: M('#fbfbf8'), trunk: M('#7b5635'), fence: M('#dcbf93'),
+  win: M('#a9c6e6', { emissive: new THREE.Color('#ffb24a'), emissiveIntensity: 0 }),
+  bell: new THREE.MeshStandardMaterial({ color: '#f4b93e', roughness: .42, metalness: .15, emissive: new THREE.Color('#5a3a08'), emissiveIntensity: .35 }), beam: M('#8a6440'),
+  lampGlass: M('#fff1c8', { emissive: new THREE.Color('#ffcf7a'), emissiveIntensity: 0 }), dark: M('#30303a'),
+  floor: M('#ffffff', { map: woodTex }), roomWall: M('#f1e7d6'), shelf: M('#9c6f45'),
+  jar: new THREE.MeshStandardMaterial({ color: '#cfe9ff', roughness: .1, metalness: 0, transparent: true, opacity: .45 }),
+};
+const leafMats = ['#8fd24e', '#77c03f', '#68b437', '#9bd85a'].map(c => M(c));
 
-const windows = [];
-function house(x, z, face, wm, seed) {
+// ---------- builders ----------
+const add = (o, parent = scene, cast = true) => { o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
+const box = (w, h, d, m, x, y, z, parent) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); return add(o, parent); };
+const rbox = (w, h, d, r, m, x, y, z, parent) => { const o = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), m); o.position.set(x, y, z); return add(o, parent); };
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), mat.grass); ground.rotation.x = -Math.PI / 2; add(ground, scene, false);
+const path = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 80), mat.path); path.rotation.x = -Math.PI / 2; path.position.set(0, .02, -6); add(path, scene, false);
+// white stones lining the path (a signature of the reference)
+for (let z = 18; z > -29; z -= 1.7) for (const x of [-2.5, 2.5]) rbox(.75, .42, .6, .16, mat.pebble, x, .2, z);
+
+const windows = [], doors = [];
+function gableRoof(w, d, h, m, parent, y) {
+  const g = new THREE.Group(); g.position.y = y; parent.add(g);
+  const r = (w + .9) / Math.sqrt(3);
+  const prism = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d + .8, 3), m); prism.rotation.x = -Math.PI / 2; prism.position.y = r / 2;
+  g.scale.y = h / (1.5 * r); add(prism, g); return g;
+}
+function house(x, z, face, wm, seed, withDoor = false) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = face; scene.add(g);
-  box(6, 4, 6, wm, 0, 2, 0, g);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.9, 2.8, 4), seed % 2 ? mat.roof : mat.roof2); roof.rotation.y = Math.PI / 4; roof.position.set(0, 5.4, 0); roof.castShadow = true; g.add(roof);
-  box(1.3, 2.4, .2, mat.door, 0, 1.2, 3.02, g);
-  for (const wx of [-1.9, 1.9]) { box(1.3, 1.2, .16, mat.frame, wx, 2.5, 3.03, g); const w = box(1.0, .9, .2, mat.win, wx, 2.5, 3.05, g); windows.push(w); }
-  box(.5, 1.6, .5, mat.stone, 1.6, 6.2, -.8, g);    // chimney
-  return g;
+  rbox(6, 4, 6, .08, wm, 0, 2, 0, g);
+  gableRoof(6, 6, 2.6, seed % 2 ? mat.roof : mat.roof2, g, 4);
+  box(.55, 1.4, .55, mat.stone, 1.7, 5.6, -1, g);
+  for (const wx of [-1.9, 1.9]) { box(1.35, 1.35, .14, mat.frame, wx, 2.55, 3.03, g); windows.push(box(1.05, 1.05, .2, mat.win, wx, 2.55, 3.05, g)); box(1.05, .08, .22, mat.frame, wx, 2.55, 3.07, g); }
+  box(1.55, 2.55, .12, mat.frame, 0, 1.27, 3.02, g);
+  const pivot = new THREE.Group(); pivot.position.set(-.65, 0, 3.1); g.add(pivot);
+  box(1.3, 2.4, .14, mat.door, .65, 1.2, 0, pivot); box(.12, .12, .1, M('#d9b45a'), 1.1, 1.2, .1, pivot);
+  box(1.8, .25, .8, mat.stone, 0, .12, 3.4, g);       // doorstep
+  g.updateMatrixWorld(true);
+  const info = { g, pivot, door: g.localToWorld(V3(0, 0, 3.7)), inside: g.localToWorld(V3(0, 0, 1.0)) };
+  if (withDoor) doors.push(info);
+  return info;
 }
-const houses = [];
-[[-7.5, 8], [-7.5, -2], [-7.5, -12], [-7.5, -22], [7.5, 8], [7.5, -2], [7.5, -12], [7.5, -22], [-15, 3], [15, 3], [-15, -17], [15, -17], [-22, -6], [22, -6]].forEach(([x, z], i) =>
-  houses.push(house(x, z, x < 0 ? Math.PI / 2 : -Math.PI / 2, [mat.wallA, mat.wallB, mat.wallC][i % 3], i)));
-// doors that close (front row, facing the street)
-const doorPivots = [];
-for (const [x, z] of [[-7.5, 8], [7.5, 8], [-7.5, -2]]) {
-  const p = new THREE.Group(); const side = x < 0 ? 1 : -1;
-  p.position.set(x + side * 3.08, 0, z - .65 * side); p.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(p);
-  const d = box(1.3, 2.4, .14, M('#7a4c2e'), .65, 1.2, 0, p); d.castShadow = true; doorPivots.push(p);
-}
+const H1 = house(-7.6, 8, Math.PI / 2, mat.wallA, 0, true), H2 = house(7.6, 8, -Math.PI / 2, mat.wallB, 1, true), H3 = house(-7.6, -2, Math.PI / 2, mat.wallC, 2, true);
+[[7.6, -2], [-7.6, -12], [7.6, -12], [-7.6, -22], [7.6, -22], [-16, 3], [16, 4], [-16, -16], [16, -17], [-24, -6], [24, -8]].forEach(([x, z], i) =>
+  house(x, z, x < 0 ? Math.PI / 2 : -Math.PI / 2, [mat.wallA, mat.wallB, mat.wallC][i % 3], i + 3));
 function tree(x, z, s = 1) {
-  box(.7 * s, 2.4 * s, .7 * s, mat.trunk, x, 1.2 * s, z);
-  const r = rng(Math.floor(x * 13 + z * 7));
-  for (let i = 0; i < 5; i++) box(1.9 * s, 1.9 * s, 1.9 * s, r() > .5 ? mat.leaf : mat.leaf2, x + (r() - .5) * 1.8 * s, (2.8 + r() * 1.6) * s, z + (r() - .5) * 1.8 * s);
+  rbox(.55 * s, 2.6 * s, .55 * s, .08, mat.trunk, x, 1.3 * s, z);
+  const r = rng(Math.floor(x * 31 + z * 17));
+  rbox(2.8 * s, 1.5 * s, 2.8 * s, .12, leafMats[Math.floor(r() * 4)], x, 3.1 * s, z);
+  rbox(2.0 * s, 1.2 * s, 2.0 * s, .12, leafMats[Math.floor(r() * 4)], x + (r() - .5) * .4, 4.2 * s, z + (r() - .5) * .4);
 }
-[[-12, 14], [12, 15], [-4.5, 18], [-19, -12], [19, -26], [-12, -30], [11, -32], [-26, 6], [26, 10], [-30, -24], [28, -14], [4.8, 20]].forEach(([x, z], i) => tree(x, z, i % 3 ? 1 : 1.3));
-// distant voxel hills
-for (const [x, z, s, m] of [[-90, -160, 60, mat.hill], [20, -190, 80, mat.hill2], [110, -150, 55, mat.hill], [-160, -90, 50, mat.hill2], [170, -60, 60, mat.hill]]) {
-  const h = new THREE.Mesh(new THREE.SphereGeometry(s, 10, 6), m); h.scale.y = .45; h.position.set(x, 0, z); scene.add(h);
+[[-12, 14], [12, 15], [-5, 19], [5.5, 21], [-20, -11], [20, -26], [-12, -30], [12, -32], [-27, 8], [27, 11], [-31, -24], [29, -14], [-12, 1.5], [12.5, -7]].forEach(([x, z], i) => tree(x, z, i % 3 ? 1 : 1.25));
+// picket fences in front of the yards
+function fence(x, z0, z1, gap) {
+  for (let z = z0; z > z1; z -= .55) { if (gap && Math.abs(z - gap) < 1.1) continue; box(.16, 1.05, .12, mat.fence, x, .52, z); }
+  for (const y of [.35, .8]) for (let z = z0; z > z1; z -= 2.2) { if (gap && Math.abs(z - 1.1 - gap) < 1.6) continue; box(.08, .1, 2.2, mat.fence, x, y, z - 1.1); }
 }
-// fence along the street
-for (let z = 14; z > -28; z -= 2) for (const x of [-3.4, 3.4]) { if (Math.abs(z - 8) < 2 || Math.abs(z + 2) < 2) continue; box(.18, 1, .18, mat.wood, x, .5, z); box(.12, .14, 2, mat.wood, x, .75, z - 1); }
+fence(-3.6, 16, -26, 8); fence(3.6, 16, -26, 8);
+// forest-covered green hills on the horizon
+const hillM = [M('#7fc24a'), M('#6cb33e')];
+const hills = [[-110, -170, 75], [10, -200, 95], [120, -165, 70], [-190, -70, 70], [190, -40, 70]];
+hills.forEach(([x, z, s], i) => { const h = new THREE.Mesh(new THREE.SphereGeometry(s, 16, 8), hillM[i % 2]); h.scale.y = .42; h.position.set(x, -4, z); scene.add(h); });
+{
+  const n = 900, im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), M('#ffffff'), n), r = rng(21), m4 = new THREE.Matrix4(), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const [hx, hz, s] = hills[i % hills.length], a = r() * 6.28, d = Math.sqrt(r()) * s * .9;
+    const x = hx + Math.cos(a) * d, z = hz + Math.sin(a) * d, y = -4 + .42 * Math.sqrt(Math.max(0, s * s - d * d));
+    const k = 3 + r() * 3; m4.compose(V3(x, y + k * .4, z), new THREE.Quaternion(), V3(k, k * .8, k)); im.setMatrixAt(i, m4);
+    im.setColorAt(i, c.set(['#4f9a30', '#5aa836', '#3f8a2b', '#67b43e'][Math.floor(r() * 4)]));
+  }
+  scene.add(im);
+}
+// tall grass + flowers in the yards and fields
+{
+  const r = rng(77), blades = [], heads = [];
+  const clear = (x, z) => Math.abs(x) < 3.0 || [[-7.6, 8], [7.6, 8], [-7.6, -2], [7.6, -2], [-7.6, -12], [7.6, -12], [-7.6, -22], [7.6, -22], [-16, 3], [16, 4], [-16, -16], [16, -17], [-24, -6], [24, -8]].some(([hx, hz]) => Math.abs(x - hx) < 4.2 && Math.abs(z - hz) < 4.2);
+  for (let i = 0; i < 9000; i++) {
+    const x = (r() - .5) * 70, z = -40 + r() * 64; if (clear(x, z)) continue;
+    const patch = Math.sin(x * .35) * Math.cos(z * .3) > -.1 || Math.abs(x) < 6.5; if (!patch) continue;
+    const h = .4 + r() * .7; blades.push([x, z, h]);
+    if (r() < .22) heads.push([x, z, h]);
+  }
+  const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(.09, 1, .09), M('#ffffff'), blades.length), m4 = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion();
+  blades.forEach(([x, z, h], i) => { m4.compose(V3(x, h / 2, z), q.setFromAxisAngle(V3(0, 1, 0), r() * 3), V3(1, h, 1)); bm.setMatrixAt(i, m4); bm.setColorAt(i, c.set(['#6fbf3c', '#5fae33', '#7fcb47', '#8bd456'][Math.floor(r() * 4)])); });
+  bm.receiveShadow = true; scene.add(bm);
+  const hm = new THREE.InstancedMesh(new THREE.BoxGeometry(.24, .16, .24), M('#ffffff'), heads.length);
+  heads.forEach(([x, z, h], i) => { m4.compose(V3(x, h + .05, z), q.identity(), V3(1, 1, 1)); hm.setMatrixAt(i, m4); hm.setColorAt(i, c.set(['#ffffff', '#ffe066', '#ff8fd0', '#b98cff', '#6fa8ff', '#ffb36b'][Math.floor(r() * 6)])); });
+  scene.add(hm);
+}
 
 // bell tower
 const TOWER = V3(0, 0, -32);
-box(4.2, 12, 4.2, mat.stone, TOWER.x, 6, TOWER.z);
-box(4.8, .5, 4.8, mat.stone, TOWER.x, 12.25, TOWER.z);
-for (const [dx, dz] of [[-1.9, -1.9], [1.9, -1.9], [-1.9, 1.9], [1.9, 1.9]]) box(.5, 3.6, .5, mat.stone, TOWER.x + dx, 14.3, TOWER.z + dz);
-box(4.8, .5, 4.8, mat.stone, TOWER.x, 16.3, TOWER.z);
-const troof = new THREE.Mesh(new THREE.ConeGeometry(3.7, 3.2, 4), mat.roof); troof.rotation.y = Math.PI / 4; troof.position.set(TOWER.x, 18.15, TOWER.z); troof.castShadow = true; scene.add(troof);
-box(3.2, .35, .35, mat.wood, TOWER.x, 15.6, TOWER.z);  // beam
+rbox(4.2, 12, 4.2, .1, mat.stone, TOWER.x, 6, TOWER.z);
+box(4.8, .5, 4.8, mat.frame, TOWER.x, 12.25, TOWER.z);
+for (const [dx, dz] of [[-1.9, -1.9], [1.9, -1.9], [-1.9, 1.9], [1.9, 1.9]]) box(.5, 3.6, .5, mat.frame, TOWER.x + dx, 14.3, TOWER.z + dz);
+box(4.4, .5, 4.4, mat.frame, TOWER.x, 16.3, TOWER.z);
+for (const [dx, dz, w, d] of [[0, 2.1, 4.2, .12], [0, -2.1, 4.2, .12], [2.1, 0, .12, 4.2], [-2.1, 0, .12, 4.2]]) { box(w, .12, d, mat.beam, TOWER.x + dx, 13.2, TOWER.z + dz); for (let k = -1.6; k <= 1.6; k += .53) box(.08, .7, .08, mat.beam, TOWER.x + dx + (w > 1 ? k : 0), 12.85, TOWER.z + dz + (d > 1 ? k : 0)); }
+const troof = new THREE.Mesh(new THREE.ConeGeometry(3.6, 3.0, 4), mat.roof); troof.rotation.y = Math.PI / 4; troof.position.set(TOWER.x, 18.05, TOWER.z); add(troof);
+box(3.2, .35, .35, mat.beam, TOWER.x, 15.6, TOWER.z);
 const bellPivot = new THREE.Group(); bellPivot.position.set(TOWER.x, 15.5, TOWER.z); scene.add(bellPivot);
 const bellPts = [[0, 0], [.35, 0], [.55, -.25], [.65, -.8], [.8, -1.35], [1.05, -1.65], [1.08, -1.75], [0, -1.75]].map(([x, y]) => new THREE.Vector2(x, y));
-const bell = new THREE.Mesh(new THREE.LatheGeometry(bellPts, 20), mat.bell); bell.castShadow = true; bellPivot.add(bell);
-box(.2, .5, .2, mat.dark, 0, -1.85, 0, bellPivot); // clapper
-// clock face on the tower
-const clockC = document.createElement('canvas'); clockC.width = clockC.height = 128; { const x = clockC.getContext('2d'); x.fillStyle = '#f4efe2'; x.beginPath(); x.arc(64, 64, 60, 0, 7); x.fill(); x.lineWidth = 8; x.strokeStyle = '#3a2a1e'; x.stroke(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; x.fillStyle = '#3a2a1e'; x.fillRect(64 + Math.sin(a) * 46 - 4, 64 - Math.cos(a) * 46 - 4, 8, 8); } x.lineCap = 'round'; x.lineWidth = 8; x.beginPath(); x.moveTo(64, 64); x.lineTo(64 - 30, 64); x.stroke(); x.lineWidth = 6; x.beginPath(); x.moveTo(64, 64); x.lineTo(64, 18); x.stroke(); }
-const clockTex = new THREE.CanvasTexture(clockC); clockTex.colorSpace = THREE.SRGBColorSpace;
-const clock = new THREE.Mesh(new THREE.CircleGeometry(1.3, 24), M('#ffffff', { map: clockTex })); clock.position.set(TOWER.x, 10, TOWER.z + 2.12); scene.add(clock);
+add(new THREE.Mesh(new THREE.LatheGeometry(bellPts, 24), mat.bell), bellPivot);
+box(.22, .5, .22, mat.dark, 0, -1.85, 0, bellPivot);
+const clockTex = canvasTex(128, 128, (x) => { x.fillStyle = '#fbf7ec'; x.beginPath(); x.arc(64, 64, 60, 0, 7); x.fill(); x.lineWidth = 7; x.strokeStyle = '#3a2a1e'; x.stroke(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; x.fillStyle = '#3a2a1e'; x.fillRect(64 + Math.sin(a) * 46 - 4, 64 - Math.cos(a) * 46 - 4, 8, 8); } x.lineCap = 'round'; x.lineWidth = 8; x.beginPath(); x.moveTo(64, 64); x.lineTo(34, 64); x.stroke(); x.lineWidth = 6; x.beginPath(); x.moveTo(64, 64); x.lineTo(64, 18); x.stroke(); });
+const clock = new THREE.Mesh(new THREE.CircleGeometry(1.3, 32), M('#ffffff', { map: clockTex })); clock.position.set(TOWER.x, 10, TOWER.z + 2.13); scene.add(clock);
 
-// street lamp (night shot)
-const LAMP = V3(2.6, 0, -6);
-box(.25, 4.4, .25, mat.dark, LAMP.x, 2.2, LAMP.z); box(1.1, .2, .2, mat.dark, LAMP.x - .5, 4.35, LAMP.z);
-const lampHead = box(.6, .45, .6, mat.lampGlass, LAMP.x - 1.0, 4.1, LAMP.z);
-const lampLight = new THREE.SpotLight('#ffc477', 0, 18, .75, .55, 1.2); lampLight.position.set(LAMP.x - 1.0, 4.0, LAMP.z); lampLight.target.position.set(LAMP.x - 1.6, 0, LAMP.z); lampLight.castShadow = true; lampLight.shadow.mapSize.set(1024, 1024); scene.add(lampLight, lampLight.target);
+// street lamp
+const LAMP = V3(2.9, 0, -6);
+rbox(.26, 4.4, .26, .05, mat.dark, LAMP.x, 2.2, LAMP.z); box(1.1, .18, .18, mat.dark, LAMP.x - .5, 4.35, LAMP.z);
+box(.6, .45, .6, mat.lampGlass, LAMP.x - 1.0, 4.1, LAMP.z);
+const lampLight = new THREE.SpotLight('#ffc477', 0, 18, .8, .6, 1.2); lampLight.position.set(LAMP.x - 1.0, 4.0, LAMP.z); lampLight.target.position.set(LAMP.x - 1.7, 0, LAMP.z); lampLight.castShadow = true; lampLight.shadow.mapSize.set(1024, 1024); scene.add(lampLight, lampLight.target);
 
-// ---------- characters ----------
+// ---------- characters: rounded voxel people ----------
 function faceTex(kind, skin) {
-  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-  x.fillStyle = skin; x.fillRect(0, 0, 128, 128); x.fillStyle = '#1b1612'; x.strokeStyle = '#1b1612'; x.lineCap = 'round'; x.lineWidth = 5;
-  const eye = (cx, r) => { x.beginPath(); x.arc(cx, 66, r, 0, 7); x.fill(); };
-  if (kind === 'shock') { x.fillStyle = '#fff'; for (const cx of [44, 84]) { x.beginPath(); x.arc(cx, 62, 11, 0, 7); x.fill(); x.stroke(); } x.fillStyle = '#1b1612'; eye(44, 5); eye(84, 5); x.beginPath(); x.ellipse(64, 96, 8, 11, 0, 0, 7); x.fill(); }
-  else {
-    eye(44, 6.5); eye(84, 6.5);
-    if (kind === 'smile') { x.beginPath(); x.arc(64, 84, 14, .2, Math.PI - .2); x.stroke(); }
-    if (kind === 'neutral') { x.beginPath(); x.moveTo(56, 94); x.lineTo(72, 94); x.stroke(); }
-    if (kind === 'worried') { x.beginPath(); x.moveTo(50, 96); x.quadraticCurveTo(56, 89, 62, 95); x.quadraticCurveTo(68, 101, 76, 93); x.stroke(); x.lineWidth = 4; x.beginPath(); x.moveTo(34, 48); x.lineTo(50, 44); x.moveTo(94, 48); x.lineTo(78, 44); x.stroke(); }
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  return canvasTex(256, 256, (x) => {
+    x.fillStyle = skin; x.fillRect(0, 0, 256, 256); x.fillStyle = '#1d1713'; x.strokeStyle = '#1d1713'; x.lineCap = 'round';
+    const eye = (cx, rx, ry) => { x.beginPath(); x.ellipse(cx, 132, rx, ry, 0, 0, 7); x.fill(); };
+    if (kind === 'shock') {
+      for (const cx of [92, 164]) { x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, 128, 20, 0, 7); x.fill(); x.lineWidth = 5; x.stroke(); x.fillStyle = '#1d1713'; x.beginPath(); x.arc(cx, 130, 8, 0, 7); x.fill(); }
+      x.lineWidth = 6; x.beginPath(); x.moveTo(74, 92); x.lineTo(104, 86); x.moveTo(182, 92); x.lineTo(152, 86); x.stroke();
+      x.beginPath(); x.ellipse(128, 190, 13, 17, 0, 0, 7); x.fill();
+    } else {
+      eye(94, 8, 11); eye(162, 8, 11);
+      x.lineWidth = 7;
+      if (kind === 'smile') { x.beginPath(); x.arc(128, 166, 22, .25, Math.PI - .25); x.stroke(); }
+      if (kind === 'neutral') { x.beginPath(); x.moveTo(114, 184); x.lineTo(142, 184); x.stroke(); }
+      if (kind === 'worried') {
+        x.beginPath(); x.moveTo(108, 188); x.quadraticCurveTo(118, 176, 128, 186); x.quadraticCurveTo(138, 196, 148, 184); x.stroke();
+        x.lineWidth = 6; x.beginPath(); x.moveTo(76, 102); x.lineTo(106, 94); x.moveTo(180, 102); x.lineTo(150, 94); x.stroke();
+      }
+      if (kind === 'scared') { x.beginPath(); x.arc(128, 192, 14, Math.PI + .3, -.3); x.stroke(); x.lineWidth = 6; x.beginPath(); x.moveTo(76, 100); x.lineTo(106, 94); x.moveTo(180, 100); x.lineTo(150, 94); x.stroke(); }
+    }
+  });
 }
-function makeChar({ shirt, pants, skin = '#f0c9a0', hair, faces = ['neutral'] }) {
+function makeChar({ shirt, pants, skin = '#f6efe4', hair, faces = ['neutral'], tuft = true }) {
   const g = new THREE.Group(); scene.add(g);
-  const sm = M(shirt), pm = M(pants), km = M(skin), hm = M(hair);
-  const limb = (w, h, d, m, px, py) => { const p = new THREE.Group(); p.position.set(px, py, 0); g.add(p); box(w, h, d, m, 0, -h / 2, 0, p); return p; };
-  const legL = limb(.46, .95, .46, pm, -.25, .95), legR = limb(.46, .95, .46, pm, .25, .95);
-  box(1.0, 1.0, .55, sm, 0, 1.45, 0, g);
-  const armL = limb(.38, .95, .4, sm, -.7, 1.9), armR = limb(.38, .95, .4, sm, .7, 1.9);
-  box(.36, .25, .38, km, 0, -1.02, 0, armL); box(.36, .25, .38, km, 0, -1.02, 0, armR);
-  const headG = new THREE.Group(); headG.position.set(0, 2.0, 0); g.add(headG);
+  const sm = M(shirt), pm = M(pants), km = M(skin), hm = M(hair, { roughness: .7 });
+  const limb = (w, h, d, m, px, py) => { const p = new THREE.Group(); p.position.set(px, py, 0); g.add(p); rbox(w, h, d, .1, m, 0, -h / 2, 0, p); return p; };
+  const legL = limb(.5, .95, .5, pm, -.27, .95), legR = limb(.5, .95, .5, pm, .27, .95);
+  rbox(1.08, 1.08, .62, .14, sm, 0, 1.48, 0, g);
+  const armL = limb(.44, 1.0, .44, sm, -.77, 1.98), armR = limb(.44, 1.0, .44, sm, .77, 1.98);
+  rbox(.4, .28, .42, .1, km, 0, -1.08, 0, armL); rbox(.4, .28, .42, .1, km, 0, -1.08, 0, armR);
+  const headG = new THREE.Group(); headG.position.set(0, 2.06, 0); g.add(headG);
   const texs = Object.fromEntries(faces.map(f => [f, faceTex(f, skin)]));
   const faceMat = M('#ffffff', { map: texs[faces[0]] });
-  const head = new THREE.Mesh(new THREE.BoxGeometry(.92, .92, .92), [km, km, km, km, faceMat, km]); head.position.y = .46; head.castShadow = true; headG.add(head);
-  box(1.0, .3, 1.0, hm, 0, 1.0, 0, headG); box(1.0, .35, .25, hm, 0, .82, -.4, headG); box(.5, .18, .2, hm, -.2, .8, .44, headG);
-  return { g, legL, legR, armL, armR, headG, setFace: f => { faceMat.map = texs[f]; faceMat.needsUpdate = true; } };
+  const head = new THREE.Mesh(new RoundedBoxGeometry(1.08, 1.0, 1.0, 4, .16), [km, km, km, km, faceMat, km]); head.position.y = .52; add(head, headG);
+  rbox(1.16, .42, 1.12, .14, hm, 0, 1.06, -.02, headG);          // cap of hair
+  rbox(1.16, .7, .32, .12, hm, 0, .78, -.42, headG);             // back
+  rbox(.5, .26, .3, .1, hm, -.25, .86, .44, headG); rbox(.36, .22, .28, .1, hm, .2, .88, .44, headG); // fringe chunks
+  if (tuft) rbox(.24, .32, .24, .08, hm, .05, 1.36, .05, headG);
+  return { g, legL, legR, armL, armR, headG, setFace: f => { if (faceMat.map !== texs[f]) { faceMat.map = texs[f]; faceMat.needsUpdate = true; } } };
 }
 function pose(ch, ph, amp) { ch.legL.rotation.x = Math.sin(ph) * amp; ch.legR.rotation.x = -Math.sin(ph) * amp; ch.armL.rotation.x = -Math.sin(ph) * amp * .9; ch.armR.rotation.x = Math.sin(ph) * amp * .9; }
 
-const kid = makeChar({ shirt: '#3aa6a0', pants: '#3b3f5c', hair: '#4a2f1f', faces: ['worried', 'shock'] });
-const brother = makeChar({ shirt: '#d63c2e', pants: '#2d5fa8', hair: '#c9772f', faces: ['neutral'] });
-brother.g.scale.setScalar(.78);
+const kid = makeChar({ shirt: '#2fb3a6', pants: '#3d4566', hair: '#5a3a22', faces: ['worried', 'shock'] });
+const brother = makeChar({ shirt: '#f08a24', pants: '#2f4f8f', hair: '#3a2617', faces: ['neutral', 'scared'] });
+brother.g.scale.setScalar(.72);
 const villagers = [
-  { c: makeChar({ shirt: '#e0b132', pants: '#6b4a2d', hair: '#3a2618' }), from: V3(-.8, 0, 12), door: V3(-4.3, 0, 8), start: 3.62 },
-  { c: makeChar({ shirt: '#8a6fc0', pants: '#3b3f5c', hair: '#d8c08a', skin: '#e8b98f' }), from: V3(1.0, 0, 11.2), door: V3(4.3, 0, 8), start: 3.72 },
-  { c: makeChar({ shirt: '#5b8fd6', pants: '#4a4a4a', hair: '#7a7a7a', skin: '#c98e62' }), from: V3(.3, 0, 5), door: V3(-4.3, 0, -2), start: 3.62 },
+  { c: makeChar({ shirt: '#e9bb34', pants: '#6b4a2d', hair: '#3a2618', faces: ['scared'] }), from: V3(-.8, 0, 12.5), house: H1, start: 3.62, dur: 1.35 },
+  { c: makeChar({ shirt: '#8f72c9', pants: '#3b3f5c', hair: '#e0c587', faces: ['scared'] }), from: V3(1.1, 0, 11.6), house: H2, start: 3.7, dur: 1.25 },
+  { c: makeChar({ shirt: '#5b93db', pants: '#4a4a52', hair: '#8a8a8a', faces: ['scared'], tuft: false }), from: V3(.3, 0, 5.5), house: H3, start: 3.62, dur: 1.3 },
 ];
 
-// window set (interior close-ups), built away from the town
-const WS = V3(120, 0, 0);
-const roomLight = new THREE.PointLight('#ffb25c', 0, 14, 1.4); roomLight.position.set(WS.x - 1.6, 3.4, WS.z - 2.4); scene.add(roomLight);
-box(3.2, 9, .4, M('#e9e2d2'), WS.x - 2.9, 4.5, WS.z + 1.4); box(3.2, 9, .4, M('#e9e2d2'), WS.x + 2.9, 4.5, WS.z + 1.4);
-box(2.6, 1.6, .4, M('#e9e2d2'), WS.x, .8, WS.z + 1.4); box(2.6, 4.6, .4, M('#e9e2d2'), WS.x, 6.8, WS.z + 1.4);
-box(2.9, .22, .7, mat.frame, WS.x, 1.6, WS.z + 1.5); box(2.9, .22, .5, mat.frame, WS.x, 4.5, WS.z + 1.5);
-box(.22, 3.1, .5, mat.frame, WS.x - 1.35, 3.05, WS.z + 1.5); box(.22, 3.1, .5, mat.frame, WS.x + 1.35, 3.05, WS.z + 1.5);
-box(9, 9, .4, M('#c9a37a'), WS.x, 4.5, WS.z - 3.2);  // back wall of the room
-box(1.4, 1.8, .2, M('#6b4a2d'), WS.x + 1.8, 3, WS.z - 2.95); // a picture frame
-box(9, .3, 5, M('#a97c52'), WS.x, -.05, WS.z - 1);    // floor
-kid.g.position.set(WS.x, 0, WS.z); // faces +z, out of the window
+// interior set: a small room with a window, shelves of flower jars, warm lamp
+const WS = V3(0, 0, 130);
+{
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(8, 6), mat.floor); fl.rotation.x = -Math.PI / 2; fl.position.set(WS.x, .03, WS.z - 1.6); add(fl, scene, false);
+  box(8, 7, .3, mat.roomWall, WS.x, 3.5, WS.z - 4.6);                                 // back wall
+  box(.3, 7, 6.2, mat.roomWall, WS.x - 4, 3.5, WS.z - 1.5);                            // left wall
+  // front wall with a window hole (looks out to +z)
+  box(2.6, 7, .3, mat.roomWall, WS.x - 2.7, 3.5, WS.z + 1.4); box(2.6, 7, .3, mat.roomWall, WS.x + 2.7, 3.5, WS.z + 1.4);
+  box(2.8, 1.8, .3, mat.roomWall, WS.x, .9, WS.z + 1.4); box(2.8, 2.2, .3, mat.roomWall, WS.x, 5.9, WS.z + 1.4);
+  box(3.0, .18, .6, mat.frame, WS.x, 1.82, WS.z + 1.35); box(3.0, .18, .45, mat.frame, WS.x, 4.8, WS.z + 1.4);
+  box(.18, 3.0, .45, mat.frame, WS.x - 1.42, 3.3, WS.z + 1.4); box(.18, 3.0, .45, mat.frame, WS.x + 1.42, 3.3, WS.z + 1.4);
+  // shelves with jars of flowers on the back and left walls
+  const jr = rng(5);
+  for (const sy of [2.6, 3.7]) {
+    box(4.6, .14, .5, mat.shelf, WS.x - .4, sy, WS.z - 4.3);
+    for (let k = 0; k < 5; k++) {
+      const jx = WS.x - 2.3 + k * .9, jar = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .5, 14), mat.jar); jar.position.set(jx, sy + .32, WS.z - 4.25); scene.add(jar);
+      if (jr() > .3) { box(.05, .55, .05, M('#5fae35'), jx, sy + .45, WS.z - 4.25); rbox(.22, .2, .22, .06, M(['#6fa8ff', '#ff8fd0', '#ffe066', '#b98cff'][k % 4]), jx, sy + .78, WS.z - 4.25); }
+    }
+  }
+  rbox(1.8, .2, 1.1, .05, mat.shelf, WS.x - 2.6, 1.6, WS.z - 2.6); for (const [dx, dz] of [[-.75, -.4], [.75, -.4], [-.75, .4], [.75, .4]]) box(.14, 1.5, .14, mat.shelf, WS.x - 2.6 + dx, .78, WS.z - 2.6 + dz);
+  rbox(.3, .5, .3, .08, M('#f4e2b8', { emissive: new THREE.Color('#ffbb66'), emissiveIntensity: 1.2 }), WS.x - 2.6, 2.0, WS.z - 2.6);
+  // night view through the window: a couple of houses with lit windows
+  house(WS.x - 5, WS.z + 22, Math.PI, mat.wallA, 1); house(WS.x + 7, WS.z + 28, Math.PI, mat.wallB, 0); tree(WS.x + 1, WS.z + 16, 1.2);
+}
+const roomLight = new THREE.PointLight('#ffb862', 0, 12, 1.5); roomLight.position.set(WS.x - 2.6, 2.6, WS.z - 2.2); scene.add(roomLight);
+kid.g.position.set(WS.x, 0, WS.z - .9);
 
 // ---------- lights ----------
-const hemi = new THREE.HemisphereLight('#ffd9bf', '#4b6a3c', 1.0); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#ffb57e', 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 }); sun.shadow.bias = -.0004; scene.add(sun, sun.target);
-const fill = new THREE.SpotLight('#9fb8ff', 0, 30, .5, .6, 1); fill.position.set(WS.x + 1.5, 5.5, 9); fill.target.position.set(WS.x, 2.4, 0); scene.add(fill, fill.target);
-const bellLight = new THREE.SpotLight('#b8c8ff', 0, 30, .35, .5, 1); bellLight.position.set(-3, 16, -22); bellLight.target.position.set(0, 14.5, -32); scene.add(bellLight, bellLight.target);
+const hemi = new THREE.HemisphereLight('#e4e8ff', '#7fae58', 1.8); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#ffe2c4', 1.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 }); sun.shadow.bias = -.0004; sun.shadow.radius = 4; scene.add(sun, sun.target);
+const moonFill = new THREE.SpotLight('#a9c0ff', 0, 30, .55, .7, 1); moonFill.position.set(WS.x + 1.5, 5.5, WS.z + 9); moonFill.target.position.set(WS.x, 2.5, WS.z); scene.add(moonFill, moonFill.target);
+const bellLight = new THREE.SpotLight('#c4d2ff', 0, 30, .35, .5, 1); bellLight.position.set(-3, 16, -22); bellLight.target.position.set(0, 14.5, -32); scene.add(bellLight, bellLight.target);
 function setTime(tod, focus) {
   const night = tod === 'night';
   scene.background = SKY[tod];
-  scene.fog = new THREE.Fog(night ? '#1a2246' : '#eab08e', night ? 25 : 60, night ? 110 : 260);
-  hemi.color.set(night ? '#5a6ab0' : '#ffd9bf'); hemi.groundColor.set(night ? '#0e1426' : '#4b6a3c'); hemi.intensity = night ? .55 : 1.35;
-  sun.color.set(night ? '#a9bcff' : '#ffb57e'); sun.intensity = night ? .7 : 2.0;
-  sun.position.set(focus.x + (night ? -20 : 32), night ? 40 : 22, focus.z + 26); sun.target.position.copy(focus);
-  for (const w of windows) w.material.emissiveIntensity = night ? 1.6 : 0;
-  mat.lampGlass.emissiveIntensity = night ? 2.2 : 0; lampLight.intensity = night ? 60 : 0;
-  roomLight.intensity = night ? 16 : 0; fill.intensity = night ? 22 : 0; bellLight.intensity = night ? 120 : 0;
+  scene.fog = new THREE.Fog(night ? '#17284a' : '#dcc0cf', night ? 40 : 90, night ? 180 : 330);
+  hemi.color.set(night ? '#6f86d0' : '#e4e8ff'); hemi.groundColor.set(night ? '#1a2a34' : '#7fae58'); hemi.intensity = night ? .9 : 1.8;
+  sun.color.set(night ? '#b8c8ff' : '#ffe0c0'); sun.intensity = night ? .9 : 1.9;
+  sun.position.set(focus.x + (night ? -18 : 28), night ? 42 : 26, focus.z + 24); sun.target.position.copy(focus);
+  for (const w of windows) { w.material.emissiveIntensity = night ? 1.8 : 0; w.material.color.set(night ? '#ffd890' : '#a9c6e6'); }
+  mat.lampGlass.emissiveIntensity = night ? 2.4 : 0; lampLight.intensity = night ? 95 : 0;
+  roomLight.intensity = night ? 18 : 0; moonFill.intensity = night ? 26 : 0; bellLight.intensity = night ? 140 : 70; bellLight.color.set(night ? '#c4d2ff' : '#ffd9a8');
 }
 
-// ---------- shots (hard cuts on phrases, every shot pushes in) ----------
+// ---------- shots: a hard cut on each phrase, every shot slowly pushes in ----------
 const SHOTS = [
-  { t0: 0, t1: 1.45, tod: 'dusk', from: [V3(26, 30, 34), V3(0, 6, -18)], to: [V3(18, 21, 20), V3(0, 9, -28)] },             // aerial over the town
-  { t0: 1.45, t1: 3.62, tod: 'dusk', from: [V3(1.6, 13.0, -22.5), V3(0, 14.3, -32)], to: [V3(.9, 13.4, -25.2), V3(0, 14.3, -32)] }, // bell, low angle
-  { t0: 3.62, t1: 5.45, tod: 'dusk', from: [V3(.6, 5.6, 26), V3(0, 1.2, 5)], to: [V3(.4, 4.8, 22.5), V3(0, 1.2, 5)] },        // street, everyone runs in
-  { t0: 5.45, t1: 6.75, tod: 'night', from: [V3(WS.x + .6, 2.6, 7.4), V3(WS.x, 2.35, 0)], to: [V3(WS.x + .35, 2.55, 6.0), V3(WS.x, 2.35, 0)] }, // kid at the window
-  { t0: 6.75, t1: 8.25, tod: 'night', from: [V3(-1.8, 13.1, -23.6), V3(0, 14.6, -32)], to: [V3(-1.1, 13.5, -25.8), V3(0, 14.6, -32)] }, // bell at night
-  { t0: 8.25, t1: 9.35, tod: 'night', from: [V3(WS.x - .4, 2.55, 3.6), V3(WS.x, 2.5, 0)], to: [V3(WS.x - .25, 2.52, 3.1), V3(WS.x, 2.5, 0)] }, // shocked close-up
-  { t0: 9.35, t1: 11.0, tod: 'night', from: [V3(0, 4.2, 14), V3(0, 1.4, -6)], to: [V3(0, 3.2, 7.5), V3(0, 1.4, -6)] },        // empty street, brother
+  { t0: 0, t1: 1.45, tod: 'dusk', from: [V3(24, 27, 34), V3(0, 5, -16)], to: [V3(16, 19, 21), V3(0, 8, -27)] },                    // aerial over the town
+  { t0: 1.45, t1: 3.62, tod: 'dusk', from: [V3(1.6, 13.0, -22.5), V3(0, 14.3, -32)], to: [V3(.9, 13.4, -25.2), V3(0, 14.3, -32)] },  // the bell, through the arches
+  { t0: 3.62, t1: 4.55, tod: 'dusk', from: [V3(.6, 5.4, 25), V3(0, 1.3, 6)], to: [V3(.4, 4.7, 22), V3(0, 1.3, 5)] },                  // street: everyone runs
+  { t0: 4.55, t1: 5.45, tod: 'dusk', from: [V3(2.2, 2.9, 14.6), V3(-4.5, 1.6, 8.4)], to: [V3(1.5, 2.6, 13.4), V3(-4.5, 1.6, 8.4)] },   // a door slams
+  { t0: 5.45, t1: 6.75, tod: 'night', from: [V3(WS.x + 5.6, 3.4, WS.z + .4), V3(WS.x - .9, 2.3, WS.z - 2.8)], to: [V3(WS.x + 4.9, 3.2, WS.z + .2), V3(WS.x - .9, 2.4, WS.z - 2.8)] }, // inside: kid at the window
+  { t0: 6.75, t1: 8.25, tod: 'night', from: [V3(-1.8, 13.1, -23.6), V3(0, 14.6, -32)], to: [V3(-1.1, 13.5, -25.8), V3(0, 14.6, -32)] }, // the bell at night
+  { t0: 8.25, t1: 9.35, tod: 'night', from: [V3(WS.x - .35, 2.75, WS.z + 3.9), V3(WS.x, 2.62, WS.z - .7)], to: [V3(WS.x - .2, 2.72, WS.z + 3.0), V3(WS.x, 2.62, WS.z - .7)] }, // shocked face through the window
+  { t0: 9.35, t1: 11.0, tod: 'night', from: [V3(.4, 3.6, 13), V3(.3, 1.3, -6)], to: [V3(.3, 2.8, 7), V3(.3, 1.2, -6)] },              // empty street, brother
 ];
 const CAPS = [
-  [.08, 'every night'], [.72, 'at', 'NINE', '#ff5fd2'], [1.52, "our town's bell"], [2.40, 'rings', 'ONCE', '#ffd24a'],
+  [.08, 'every night'], [.72, 'at', 'NINE', '#ff52d9'], [1.52, "our town's bell"], [2.40, 'rings', 'ONCE', '#ffd23f'],
   [3.68, 'everyone'], [4.20, 'runs inside'], [5.57, 'but tonight'], [6.72, 'it rang', 'TWICE', '#ff3d3d'],
   [8.38, 'and my'], [8.64, 'little brother'], [9.20, 'was still', 'OUTSIDE', '#ff3d3d'],
 ];
-// bell swings: [start, strike]
 const SWINGS = [2.45, 7.0, 7.62];
-function bellAngle(t) {
-  let a = 0;
-  for (const s of SWINGS) { const u = t - s; if (u > 0 && u < 2.2) a += Math.sin(u * 5.2) * .45 * Math.exp(-u * 1.5) * clamp(u / .15); }
-  return a;
-}
+function bellAngle(t) { let a = 0; for (const s of SWINGS) { const u = t - s; if (u > 0 && u < 2.2) a += Math.sin(u * 5.2) * .45 * Math.exp(-u * 1.5) * clamp(u / .15); } return a; }
 
 function caption(t) {
   let cur = null; for (const c of CAPS) if (t >= c[0]) cur = c;
   if (!cur || t > 10.75) return;
-  const pop = 1 + .14 * (1 - outC(clamp((t - cur[0]) / .1)));
-  octx.save(); octx.translate(W / 2, 1290); octx.scale(pop, pop);
-  octx.textAlign = 'center'; octx.lineJoin = 'round';
-  const draw = (txt, y, size, col) => { octx.font = `700 ${size}px Poppins`; octx.lineWidth = size * .2; octx.strokeStyle = '#141018'; octx.strokeText(txt, 0, y); octx.fillStyle = col; octx.fillText(txt, 0, y); };
-  draw(cur[1], 0, 66, '#ffffff');
-  if (cur[2]) draw(cur[2], 86, 84, cur[3]);
+  const pop = 1 + .12 * (1 - outC(clamp((t - cur[0]) / .1)));
+  octx.save(); octx.translate(W / 2, 1320); octx.scale(pop, pop); octx.textAlign = 'center'; octx.lineJoin = 'round';
+  const draw = (txt, y, size, col) => {
+    octx.font = `900 ${size}px Nunito`;
+    octx.shadowColor = 'rgba(0,0,0,.45)'; octx.shadowBlur = 10; octx.shadowOffsetY = 4;
+    octx.lineWidth = size * .17; octx.strokeStyle = '#1e1a26'; octx.strokeText(txt, 0, y);
+    octx.shadowColor = 'transparent'; octx.fillStyle = col; octx.fillText(txt, 0, y);
+  };
+  draw(cur[1], 0, 68, '#ffffff');
+  if (cur[2]) draw(cur[2], 82, 76, cur[3]);
   octx.restore();
 }
 
@@ -227,35 +308,41 @@ window.renderFrame = function (f) {
   const sh = SHOTS.find(s => t < s.t1) || SHOTS[SHOTS.length - 1];
   const u = io(clamp((t - sh.t0) / (sh.t1 - sh.t0)));
   const pos = sh.from[0].clone().lerp(sh.to[0], u), look = sh.from[1].clone().lerp(sh.to[1], u);
-  // tiny handheld drift + a jolt on each night bell strike
   let jx = Math.sin(t * 1.7) * .03, jy = Math.cos(t * 1.3) * .03;
   for (const s of SWINGS.slice(1)) { const d = t - s - .3; if (d > 0 && d < .3) { jx += Math.sin(d * 80) * .12 * (1 - d / .3); jy += Math.cos(d * 70) * .1 * (1 - d / .3); } }
   camera.position.set(pos.x + jx, pos.y + jy, pos.z); camera.lookAt(look);
-  setTime(sh.tod, sh.t0 >= 3.62 && sh.t0 < 3.7 ? V3(0, 0, 6) : look);
+  setTime(sh.tod, look.z > 100 ? WS.clone() : (sh.t0 >= 3.6 && sh.t0 < 5 ? V3(0, 0, 6) : look));
 
   bellPivot.rotation.z = bellAngle(t);
-  // villagers run to their doors and vanish inside; doors swing shut behind them
+  // villagers run to their door and step inside; the doors swing shut behind them
   for (const v of villagers) {
-    const k = clamp((t - v.start) / 1.25), p = v.from.clone().lerp(v.door, k);
-    v.c.g.position.copy(p); v.c.g.visible = k < 1 && t >= 3.0 && t < 5.45;
-    const dir = v.door.clone().sub(v.from); v.c.g.rotation.y = Math.atan2(dir.x, dir.z);
-    pose(v.c, t * 15, .9); v.c.g.position.y = Math.abs(Math.sin(t * 15)) * .12;
+    const k = clamp((t - v.start) / v.dur), d = v.house.door, inn = v.house.inside;
+    const p = k < .82 ? v.from.clone().lerp(d, io(k / .82) * .9 + k / .82 * .1) : d.clone().lerp(inn, (k - .82) / .18);
+    v.c.g.position.copy(p); v.c.g.visible = t >= 3.0 && t < 5.45 && k < 1;
+    const dir = (k < .82 ? d.clone().sub(v.from) : inn.clone().sub(d)); v.c.g.rotation.y = Math.atan2(dir.x, dir.z);
+    pose(v.c, t * 15, .85); v.c.g.position.y = Math.abs(Math.sin(t * 15)) * .12;
+    v.c.headG.rotation.y = k < .5 ? Math.sin(t * 6) * .25 : 0;     // glance back over the shoulder
   }
-  doorPivots.forEach((p, i) => { const tc = [4.95, 5.0, 5.08][i]; p.rotation.y = (p.position.x < 0 ? Math.PI / 2 : -Math.PI / 2) + (1 - io(clamp((t - tc) / .25))) * (p.position.x < 0 ? -1.3 : 1.3); });
-  // kid at the window: worried, then shocked
+  villagers.forEach((v, i) => { const tc = v.start + v.dur + .02; v.house.pivot.rotation.y = -(1 - io(clamp((t - tc) / .2))) * 1.35; });
+
+  // kid at the window: worried, then shocked (a little jump back)
   kid.setFace(t >= 8.25 ? 'shock' : 'worried');
-  pose(kid, 0, 0); kid.armL.rotation.x = -.5; kid.armR.rotation.x = -.5;
-  kid.headG.rotation.z = t < 8.25 ? Math.sin(t * 1.5) * .04 : 0; kid.headG.position.y = 2.0 + (t >= 8.25 ? .05 * Math.exp(-(t - 8.25) * 8) : 0);
-  // brother alone under the lamp, back to camera, turns his head at the end
-  brother.g.position.set(LAMP.x - 1.7, 0, LAMP.z + .2); brother.g.visible = t >= 9.35;
+  pose(kid, 0, 0); kid.armL.rotation.x = -.55; kid.armR.rotation.x = -.55;
+  kid.g.rotation.y = t < 8.25 ? .95 : 0;
+  kid.headG.rotation.y = t < 8.25 ? -.15 + Math.sin(t * 1.2) * .05 : 0;
+  const jump = t >= 8.25 ? Math.sin(clamp((t - 8.25) / .3) * Math.PI) * .18 : 0;
+  kid.g.position.set(WS.x - (t < 8.25 ? .3 : 0), jump, WS.z + (t < 8.25 ? -2.4 : -.9)); kid.headG.rotation.x = t >= 8.25 ? -.08 * Math.exp(-(t - 8.25) * 4) : 0;
+  if (t >= 8.25) { kid.armL.rotation.x = -.5 - 1.4 * outC(clamp((t - 8.25) / .2)); kid.armR.rotation.x = kid.armL.rotation.x; kid.armL.rotation.z = -.3; kid.armR.rotation.z = .3; } else { kid.armL.rotation.z = 0; kid.armR.rotation.z = 0; }
+
+  // brother alone under the lamp, back to the camera; turns his head at the very end
+  brother.g.position.set(LAMP.x - 1.8, 0, LAMP.z + .3); brother.g.visible = t >= 9.35;
   brother.g.rotation.y = Math.PI; pose(brother, 0, 0);
-  brother.headG.rotation.y = io(clamp((t - 10.15) / .5)) * 1.1;
+  const turn = io(clamp((t - 10.1) / .45)); brother.headG.rotation.y = turn * 1.25; brother.setFace(turn > .5 ? 'scared' : 'neutral');
 
   renderer.render(scene, camera);
   octx.drawImage(renderer.domElement, 0, 0);
-  // grade: soft vignette
-  const vg = octx.createRadialGradient(W / 2, H * .45, H * .3, W / 2, H * .5, H * .78);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.42)'); octx.fillStyle = vg; octx.fillRect(0, 0, W, H);
+  const vg = octx.createRadialGradient(W / 2, H * .45, H * .32, W / 2, H * .5, H * .8);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.3)'); octx.fillStyle = vg; octx.fillRect(0, 0, W, H);
   caption(t);
   if (t > 10.6) { octx.fillStyle = `rgba(0,0,0,${clamp((t - 10.6) / .4)})`; octx.fillRect(0, 0, W, H); }
 };

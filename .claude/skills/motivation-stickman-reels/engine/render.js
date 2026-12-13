@@ -11,7 +11,8 @@ const fs = require('fs');
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
   page.on('pageerror', e => console.log('[page error]', e.message));
   await page.goto('file://' + process.cwd() + '/web/index.html');
-  await page.evaluate(async () => { await document.fonts.load('700 40px Poppins'); });
+  await page.evaluate(async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => {}))); await document.fonts.ready; });
+  await page.waitForFunction(() => typeof window.renderFrame === 'function');
   const total = await page.evaluate(() => window.TOTAL_FRAMES);
   const frame = (f, q) => page.evaluate(([f, q]) => { renderFrame(f); return grab(q); }, [f, q]);
   if (mode === 'stills') {
