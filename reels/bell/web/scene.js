@@ -21,22 +21,24 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1); renderer.setSize(W, H);
+const RW = 720, RH = 1280;
+renderer.setPixelRatio(1); renderer.setSize(RW, RH);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const out = document.createElement('canvas'); out.width = W; out.height = H; document.body.appendChild(out);
 const octx = out.getContext('2d');
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, W / H, .3, 420);
-const composer = new EffectComposer(renderer); composer.setPixelRatio(1); composer.setSize(W, H);
+const camera = new THREE.PerspectiveCamera(50, W / H, .3, 420);
+const LENS_K = Math.tan(20 * Math.PI / 180) / Math.tan(25 * Math.PI / 180); // keep framing when widening the lens
+const composer = new EffectComposer(renderer); composer.setPixelRatio(1); composer.setSize(RW, RH);
 composer.addPass(new RenderPass(scene, camera));
-const ao = new N8AOPass(scene, camera, W, H);
+const ao = new N8AOPass(scene, camera, RW, RH);
 Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: .6, intensity: 2.2, aoSamples: 16, denoiseSamples: 8, denoiseRadius: 10, halfRes: false, gammaCorrection: false, screenSpaceRadius: false });
 ao.configuration.color = new THREE.Color('#1c1a2a');
 
 composer.addPass(ao);
-const bloom = new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), .15, .45, .9); composer.addPass(bloom);
+const bloom = new UnrealBloomPass(new THREE.Vector2(RW / 2, RH / 2), .15, .45, .9); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 // ---------- textures ----------
@@ -85,12 +87,12 @@ function grainTex(base, seed = 4, vertical = false) {
     for (let i = 0; i < 4; i++) { x.fillStyle = shade(rgb, .7); x.beginPath(); x.ellipse(r() * w, r() * h, vertical ? 1.5 : 4, vertical ? 4 : 1.5, 0, 0, 7); x.fill(); } });
 }
 // meadow: mottled grass with tiny white / yellow flower dots (ground outside the lawns)
-const meadowTex = pixTex('#79c443', 64, .08, 70, ['#ffffff', '#fff3a0', '#ffe066', '#f7f7f7'], 11, [110, 110]);
+const meadowTex = pixTex('#5fbd38', 64, .09, 90, ['#ffffff', '#fff3a0', '#ffe066', '#f7f7f7'], 11, [110, 110]);
 const lawnTex = canvasTex(64, 64, (x, w, h) => {
-  const r = rng(12), a = hexRGB('#86d34d'), b = hexRGB('#78c545');
+  const r = rng(12), a = hexRGB('#62d046'), b = hexRGB('#55c13a');
   for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) { x.fillStyle = shade(j < h / 2 ? b : a, 1 + (r() - .5) * .07); x.fillRect(i, j, 1, 1); }
 }, [16, 20], true);
-const leafTexs = ['#8bd04b', '#72bd3e', '#5ea935', '#99d659'].map((c, i) => pixTex(c, 16, .13, 5, ['#b8e87e', '#4f9a2c'], 20 + i));
+const leafTexs = ['#7fcf3c', '#5fbb2f', '#4aa52a', '#93db4a'].map((c, i) => pixTex(c, 16, .13, 5, ['#b8e87e', '#4f9a2c'], 20 + i));
 const leafGray = pixTex('#d9d9d9', 16, .15, 6, ['#ffffff', '#a8a8a8'], 30);
 function skyTex(stops, stars) {
   return canvasTex(256, 1024, (x, w, h) => {
@@ -100,8 +102,8 @@ function skyTex(stops, stars) {
   });
 }
 const SKY = {
-  dusk: skyTex([[0, '#8f97dc'], [.45, '#b7a6d8'], [.75, '#e8b4b8'], [1, '#f6c8a4']]),
-  night: skyTex([[0, '#050a1f'], [.5, '#0f1c3e'], [1, '#22385a']], true),
+  dusk: skyTex([[0, '#5f93e6'], [.5, '#8fb5ef'], [.82, '#c9c3e6'], [1, '#f4c6a6']]),
+  night: skyTex([[0, '#02050d'], [.55, '#08121e'], [1, '#10222a']], true),
 };
 
 // ---------- materials ----------
@@ -185,16 +187,16 @@ hills.forEach(([x, z, s], i) => { const h = new THREE.Mesh(new THREE.SphereGeome
 {
   const r = rng(77), blades = [], heads = [];
   const clear = (x, z) => Math.abs(x) < 3.0 || [[-7.6, 8], [7.6, 8], [-7.6, -2], [7.6, -2], [-7.6, -12], [7.6, -12], [-7.6, -22], [7.6, -22], [-16, 3], [16, 4], [-16, -16], [16, -17], [-24, -6], [24, -8]].some(([hx, hz]) => Math.abs(x - hx) < 4.2 && Math.abs(z - hz) < 4.2);
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 16000; i++) {
     const x = (r() - .5) * 70, z = -40 + r() * 64; if (clear(x, z)) continue;
     const patch = Math.sin(x * .35) * Math.cos(z * .3) > -.1 || Math.abs(x) < 6.5; if (!patch) continue;
-    const h = .4 + r() * .7; blades.push([x, z, h]);
-    if (r() < .22) heads.push([x, z, h]);
+    const h = .6 + r() * 1.0; blades.push([x, z, h]);
+    if (r() < .28) heads.push([x, z, h]);
   }
-  const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(.09, 1, .09), M('#ffffff'), blades.length), m4 = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion();
-  blades.forEach(([x, z, h], i) => { m4.compose(V3(x, h / 2, z), q.setFromAxisAngle(V3(0, 1, 0), r() * 3), V3(1, h, 1)); bm.setMatrixAt(i, m4); bm.setColorAt(i, c.set(['#6fbf3c', '#5fae33', '#7fcb47', '#8bd456'][Math.floor(r() * 4)])); });
+  const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(.07, 1, .07), M('#ffffff'), blades.length), m4 = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion();
+  blades.forEach(([x, z, h], i) => { m4.compose(V3(x, h / 2, z), q.setFromAxisAngle(V3(0, 1, 0), r() * 3), V3(1, h, 1)); bm.setMatrixAt(i, m4); bm.setColorAt(i, c.set(['#5cba33', '#4ea82b', '#6cc93e', '#7fd64c'][Math.floor(r() * 4)])); });
   bm.receiveShadow = true; scene.add(bm);
-  const hm = new THREE.InstancedMesh(new THREE.BoxGeometry(.24, .16, .24), M('#ffffff'), heads.length);
+  const hm = new THREE.InstancedMesh(new THREE.BoxGeometry(.3, .12, .3), M('#ffffff'), heads.length);
   heads.forEach(([x, z, h], i) => { m4.compose(V3(x, h + .05, z), q.identity(), V3(1, 1, 1)); hm.setMatrixAt(i, m4); hm.setColorAt(i, c.set(['#ffffff', '#ffe066', '#ff8fd0', '#b98cff', '#6fa8ff', '#ffb36b'][Math.floor(r() * 6)])); });
   scene.add(hm);
 }
@@ -227,23 +229,22 @@ function faceTex(kind, skin) {
     x.fillStyle = skin; x.fillRect(0, 0, 256, 256); x.fillStyle = '#1d1713'; x.strokeStyle = '#1d1713'; x.lineCap = 'round';
     const eye = (cx, rx, ry) => { x.beginPath(); x.ellipse(cx, 132, rx, ry, 0, 0, 7); x.fill(); };
     if (kind === 'shock') {
-      for (const cx of [92, 164]) { x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, 128, 20, 0, 7); x.fill(); x.lineWidth = 5; x.stroke(); x.fillStyle = '#1d1713'; x.beginPath(); x.arc(cx, 130, 8, 0, 7); x.fill(); }
-      x.lineWidth = 6; x.beginPath(); x.moveTo(74, 92); x.lineTo(104, 86); x.moveTo(182, 92); x.lineTo(152, 86); x.stroke();
-      x.beginPath(); x.ellipse(128, 190, 13, 17, 0, 0, 7); x.fill();
+      for (const cx of [94, 162]) { x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, 128, 24, 0, 7); x.fill(); x.lineWidth = 6; x.stroke(); x.fillStyle = '#1d1713'; x.beginPath(); x.ellipse(cx, 130, 10, 13, 0, 0, 7); x.fill(); }
+      x.beginPath(); x.ellipse(128, 196, 15, 19, 0, 0, 7); x.fill();
     } else {
-      eye(94, 8, 11); eye(162, 8, 11);
+      eye(96, 12, 19); eye(160, 12, 19);
       x.lineWidth = 7;
       if (kind === 'smile') { x.beginPath(); x.arc(128, 166, 22, .25, Math.PI - .25); x.stroke(); }
       if (kind === 'neutral') { x.beginPath(); x.moveTo(114, 184); x.lineTo(142, 184); x.stroke(); }
       if (kind === 'worried') {
-        x.beginPath(); x.moveTo(108, 188); x.quadraticCurveTo(118, 176, 128, 186); x.quadraticCurveTo(138, 196, 148, 184); x.stroke();
-        x.lineWidth = 6; x.beginPath(); x.moveTo(76, 102); x.lineTo(106, 94); x.moveTo(180, 102); x.lineTo(150, 94); x.stroke();
+        x.lineWidth = 8; x.beginPath(); x.moveTo(106, 192); x.quadraticCurveTo(117, 178, 128, 190); x.quadraticCurveTo(139, 202, 150, 188); x.stroke();
+        x.lineWidth = 7; x.beginPath(); x.moveTo(78, 98); x.lineTo(108, 88); x.moveTo(178, 98); x.lineTo(148, 88); x.stroke();
       }
       if (kind === 'scared') { x.beginPath(); x.arc(128, 192, 14, Math.PI + .3, -.3); x.stroke(); x.lineWidth = 6; x.beginPath(); x.moveTo(76, 100); x.lineTo(106, 94); x.moveTo(180, 100); x.lineTo(150, 94); x.stroke(); }
     }
   });
 }
-function makeChar({ shirt, pants, skin = '#f6efe4', hair, faces = ['neutral'], tuft = true }) {
+function makeChar({ shirt, pants, skin = '#efdcc2', hair, faces = ['neutral'], tuft = true }) {
   const g = new THREE.Group(); scene.add(g);
   const sm = M(shirt), pm = M(pants), km = M(skin), hm = M(hair, { roughness: .7 });
   const limb = (w, h, d, m, px, py) => { const p = new THREE.Group(); p.position.set(px, py, 0); g.add(p); rbox(w, h, d, .1, m, 0, -h / 2, 0, p); return p; };
@@ -255,16 +256,17 @@ function makeChar({ shirt, pants, skin = '#f6efe4', hair, faces = ['neutral'], t
   const texs = Object.fromEntries(faces.map(f => [f, faceTex(f, skin)]));
   const faceMat = M('#ffffff', { map: texs[faces[0]] });
   const head = new THREE.Mesh(new RoundedBoxGeometry(1.08, 1.0, 1.0, 4, .16), [km, km, km, km, faceMat, km]); head.position.y = .52; add(head, headG);
-  rbox(1.16, .42, 1.12, .14, hm, 0, 1.06, -.02, headG);          // cap of hair
-  rbox(1.16, .7, .32, .12, hm, 0, .78, -.42, headG);             // back
-  rbox(.5, .26, .3, .1, hm, -.25, .86, .44, headG); rbox(.36, .22, .28, .1, hm, .2, .88, .44, headG); // fringe chunks
-  if (tuft) rbox(.24, .32, .24, .08, hm, .05, 1.36, .05, headG);
+  rbox(1.22, .5, 1.16, .1, hm, 0, 1.08, -.03, headG);           // one big flat block of hair
+  rbox(1.22, .75, .3, .1, hm, 0, .78, -.45, headG);              // back
+  rbox(.62, .34, .3, .08, hm, -.26, .86, .46, headG);            // chunky fringe, off to one side
+  rbox(.3, .22, .26, .07, hm, .3, .92, .47, headG);
+  if (tuft) rbox(.34, .3, .3, .08, hm, -.08, 1.42, .02, headG);
   return { g, legL, legR, armL, armR, headG, setFace: f => { if (faceMat.map !== texs[f]) { faceMat.map = texs[f]; faceMat.needsUpdate = true; } } };
 }
 function pose(ch, ph, amp) { ch.legL.rotation.x = Math.sin(ph) * amp; ch.legR.rotation.x = -Math.sin(ph) * amp; ch.armL.rotation.x = -Math.sin(ph) * amp * .9; ch.armR.rotation.x = Math.sin(ph) * amp * .9; }
 
-const kid = makeChar({ shirt: '#2fb3a6', pants: '#3d4566', hair: '#5a3a22', faces: ['worried', 'shock'] });
-const brother = makeChar({ shirt: '#f08a24', pants: '#2f4f8f', hair: '#3a2617', faces: ['neutral', 'scared'] });
+const kid = makeChar({ shirt: '#2fb3a6', pants: '#3d4566', hair: '#7a4a24', faces: ['worried', 'shock'] });
+const brother = makeChar({ shirt: '#f08a24', pants: '#2f4f8f', hair: '#c47a2c', faces: ['neutral', 'scared'] });
 brother.g.scale.setScalar(.72);
 const villagers = [
   { c: makeChar({ shirt: '#e9bb34', pants: '#6b4a2d', hair: '#3a2618', faces: ['scared'] }), from: V3(-.8, 0, 12.5), house: H1, start: 3.62, dur: 1.35 },
@@ -304,23 +306,23 @@ kid.g.position.set(WS.x, 0, WS.z - .9);
 const hemi = new THREE.HemisphereLight('#e4e8ff', '#7fae58', 1.8); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffe2c4', 1.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 }); sun.shadow.bias = -.0004; sun.shadow.radius = 4; scene.add(sun, sun.target);
-const moonFill = new THREE.SpotLight('#a9c0ff', 0, 30, .55, .7, 1); moonFill.position.set(WS.x + 1.5, 5.5, WS.z + 9); moonFill.target.position.set(WS.x, 2.5, WS.z); scene.add(moonFill, moonFill.target);
+const moonFill = new THREE.SpotLight('#cfd8e6', 0, 30, .55, .7, 1); moonFill.position.set(WS.x + 1.5, 5.5, WS.z + 9); moonFill.target.position.set(WS.x, 2.5, WS.z); scene.add(moonFill, moonFill.target);
 const bellLight = new THREE.SpotLight('#c4d2ff', 0, 30, .35, .5, 1); bellLight.position.set(-3, 13.2, -22); bellLight.target.position.set(0, 14.2, -32); scene.add(bellLight, bellLight.target);
 function setTime(tod, focus) {
   const night = tod === 'night';
   scene.background = SKY[tod];
-  scene.fog = new THREE.Fog(night ? '#1b2b4e' : '#c4d2ef', night ? 45 : 70, night ? 220 : 420);
-  hemi.color.set(night ? '#6f86d0' : '#e4e8ff'); hemi.groundColor.set(night ? '#1a2a34' : '#7fae58'); hemi.intensity = night ? .9 : 1.8;
-  sun.color.set(night ? '#b8c8ff' : '#ffe0c0'); sun.intensity = night ? .9 : 1.9;
+  scene.fog = new THREE.Fog(night ? '#0a1515' : '#b6cdf0', night ? 50 : 150, night ? 240 : 560);
+  hemi.color.set(night ? '#4d6f80' : '#ffffff'); hemi.groundColor.set(night ? '#0b160f' : '#7cb552'); hemi.intensity = night ? .55 : 1.45;
+  sun.color.set(night ? '#a8c6d8' : '#fff4e2'); sun.intensity = night ? .55 : 2.5;
   sun.position.set(focus.x + (night ? -18 : 28), night ? 42 : 26, focus.z + 24); sun.target.position.copy(focus);
   for (const w of windows) { w.material.emissiveIntensity = night ? 1.8 : 0; w.material.color.set(night ? '#ffd890' : '#a9c6e6'); }
   mat.lampGlass.emissiveIntensity = night ? 2.4 : 0; lampLight.intensity = night ? 75 : 0;
-  roomLight.intensity = night ? 11 : 0; moonFill.intensity = night ? 26 : 0; bellLight.intensity = night ? 85 : 70; bellLight.color.set(night ? '#c4d2ff' : '#ffd9a8');
+  roomLight.intensity = night ? 16 : 0; moonFill.intensity = night ? 24 : 0; bellLight.intensity = night ? 85 : 20; bellLight.color.set(night ? '#c4d2ff' : '#ffd9a8');
 }
 
 // ---------- shots: a hard cut on each phrase, every shot slowly pushes in ----------
 const SHOTS = [
-  { t0: 0, t1: 1.45, tod: 'dusk', from: [V3(24, 27, 34), V3(0, 5, -16)], to: [V3(16, 19, 21), V3(0, 8, -27)] },                    // aerial over the town
+  { t0: 0, t1: 1.45, tod: 'dusk', from: [V3(4, 72, 44), V3(0, 0, -12)], to: [V3(3, 60, 33), V3(0, 2, -14)] },                    // aerial over the town
   { t0: 1.45, t1: 3.62, tod: 'dusk', from: [V3(1.6, 13.0, -22.5), V3(0, 14.3, -32)], to: [V3(.9, 13.4, -25.2), V3(0, 14.3, -32)] },  // the bell, through the arches
   { t0: 3.62, t1: 4.55, tod: 'dusk', from: [V3(.6, 5.4, 25), V3(0, 1.3, 6)], to: [V3(.4, 4.7, 22), V3(0, 1.3, 5)] },                  // street: everyone runs
   { t0: 4.55, t1: 5.45, tod: 'dusk', from: [V3(2.2, 2.9, 14.6), V3(-4.5, 1.6, 8.4)], to: [V3(1.5, 2.6, 13.4), V3(-4.5, 1.6, 8.4)] },   // a door slams
@@ -360,6 +362,7 @@ window.renderFrame = function (f) {
   const pos = sh.from[0].clone().lerp(sh.to[0], u), look = sh.from[1].clone().lerp(sh.to[1], u);
   let jx = Math.sin(t * 1.7) * .03, jy = Math.cos(t * 1.3) * .03;
   for (const s of SWINGS.slice(1)) { const d = t - s - .3; if (d > 0 && d < .3) { jx += Math.sin(d * 80) * .12 * (1 - d / .3); jy += Math.cos(d * 70) * .1 * (1 - d / .3); } }
+  pos.sub(look).multiplyScalar(LENS_K).add(look);
   camera.position.set(pos.x + jx, pos.y + jy, pos.z); camera.lookAt(look);
   setTime(sh.tod, look.z > 100 ? WS.clone() : (sh.t0 >= 3.6 && sh.t0 < 5 ? V3(0, 0, 6) : look));
 
@@ -389,9 +392,9 @@ window.renderFrame = function (f) {
   brother.g.rotation.y = Math.PI; pose(brother, 0, 0);
   const turn = io(clamp((t - 10.1) / .45)); brother.headG.rotation.y = turn * 1.25; brother.setFace(turn > .5 ? 'scared' : 'neutral');
 
-  bloom.strength = sh.tod === 'night' ? .22 : .12;
+  bloom.strength = sh.tod === 'night' ? .2 : 0;
   composer.render();
-  octx.drawImage(renderer.domElement, 0, 0);
+  octx.imageSmoothingQuality = 'high'; octx.drawImage(renderer.domElement, 0, 0, W, H);
   const vg = octx.createRadialGradient(W / 2, H * .45, H * .32, W / 2, H * .5, H * .8);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.3)'); octx.fillStyle = vg; octx.fillRect(0, 0, W, H);
   caption(t);
