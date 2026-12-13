@@ -271,8 +271,57 @@ for k, f in enumerate([659.25, 554.37, 880.0]):
     add(pl, b0 + 0.3 + pluck_t[k], 0.05, -0.3 + 0.3 * k)
 add(pad, b0, 0.03, 0.0)
 
+# --------------------------------------------------------------- voice-over
+# One ElevenLabs take (audio/vo_take.mp3, voice "Gigi Noir", eleven_v4), cut into
+# lines by its word timings and placed on the beats they comment on.
+# (source start, source end, film time, gain)
+VO_LINES = [
+    (0.15, 4.78, 0.25, 1.0),    # Seal checked. Strap tight. The last ferry leaves at sunset.
+    (4.93, 5.82, 5.0, 1.0),     # That's my cue.
+    (6.13, 8.32, 7.3, 1.0),     # Eight hundred meters of quay. Easy.
+    (8.62, 9.58, 11.25, 1.0),   # ...Not easy.
+    (9.94, 11.72, 12.2, 1.0),   # Plan B. The water steps.
+    (11.88, 13.42, 18.6, 1.0),  # Come on, come on.
+    (13.70, 14.85, 21.0, 1.1),  # Don't look down.
+    (15.10, 16.62, 23.6, 1.0),  # (exhales) Made it.
+    (16.95, 19.33, 26.0, 1.0),  # Signed, sealed... delivered.
+]
+
+
+def load_vo(path):
+    import subprocess
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 's16le', '-ac', '1', '-ar', str(SR), '-'],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, '<i2').astype(np.float64) / 32768.0
+
+
+import os
+VO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'audio', 'vo_take.mp3')
+vo = np.zeros(N)
+if os.path.exists(VO_PATH):
+    take = load_vo(VO_PATH)
+    take = take / (np.max(np.abs(take)) + 1e-9)
+    for s0, s1, at, g in VO_LINES:
+        seg_ = take[T(s0):T(s1)].copy()
+        f = min(len(seg_) // 4, T(0.03))
+        seg_[:f] *= np.linspace(0, 1, f)
+        seg_[-f:] *= np.linspace(1, 0, f)
+        i = T(at)
+        seg_ = seg_[:N - i]
+        vo[i:i + len(seg_)] += seg_ * g
+    # warm it slightly and keep it centered
+    vo = hp(vo, 90)
+
+# duck everything else under the voice
+vo_env = np.convolve(np.abs(vo) > 0.01, np.ones(T(0.25)) / T(0.25), mode='same')
+vo_env = np.clip(vo_env * 3, 0, 1)
+duck = 1 - 0.45 * vo_env
+
 # --------------------------------------------------------------- master
 fade = np.clip(ts / 0.4, 0, 1) * np.clip((film.DUR - ts) / 0.8, 0, 1)
+fx_peak = max(np.max(np.abs(L)), np.max(np.abs(R)))
+L = L / fx_peak * 0.55 * duck + vo * 0.62
+R = R / fx_peak * 0.55 * duck + vo * 0.62
 L *= fade
 R *= fade
 mix = np.stack([L, R], axis=1)
