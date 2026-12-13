@@ -1,0 +1,1 @@
+2026-12-13T05:04:45.413Z | stickman reels, motivation-stickman-reels, bell reel, blocky 3d story, elevenlabs voice, three.js voxel, discipline reel, consistency reel | Goal: learn animation styles from user-uploaded reference reels frame by frame, reproduce them as short vertical 1080x19 | 2026-12-13/handoff-2026-12-13T05-04-45-413Z.md
