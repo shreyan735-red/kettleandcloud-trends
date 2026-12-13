@@ -23,7 +23,9 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-W, H, FPS, DUR = 1920, 1080, 30, 30.0
+VERT = os.environ.get('LF_ASPECT', '16x9') == '9x16'   # vertical 1080x1920 for social
+W, H = (1080, 1920) if VERT else (1920, 1080)
+FPS, DUR = 30, 30.0
 NF = int(DUR * FPS)
 
 
@@ -348,8 +350,54 @@ class Cam:
         return ((x - s.x * par) * zz + W / 2, (y - s.y * par) * zz + H / 2)
 
 
+def fy(rs, z, extra=0.0):
+    """Camera y that keeps the rider a little below frame centre in 9:16."""
+    return rs['y'] - 150 - 0.07 * H / z + extra
+
+
+def camera_vertical(t):
+    """9:16 framing: same shots, re-centred on the subject with tighter horizontal
+    coverage; the extra height shows more sky, town and water."""
+    tt = tau(t)
+    rs = rider_state(tt)
+    if t < 4.0:
+        return Cam(250, -250, lerp(1.75, 1.9, ease(t / 4))), {}
+    if t < 4.9:
+        return Cam(QX + 1150 + (t - 4) * 25, -330, 0.52), {}
+    if t < 7.0:
+        return Cam(max(250.0, rs['x'] + 60), fy(rs, 1.5), 1.5), {}
+    if t < 9.2:
+        return Cam(rs['x'] + 70, fy(rs, 1.4), 1.4), {'posts': 1}
+    if t < 10.6:
+        return Cam(rs['x'] + 20, fy(rs, 1.9, -60), 1.9), {}
+    if t < 12.0:
+        return Cam(STEP_X0 + 100 + (t - 10.6) * 30, -380, 0.56), {}
+    if t < 13.6:
+        return Cam(rs['x'] + 30, fy(rs, 1.5), 1.5), {}
+    if t < 17.2:
+        return Cam(rs['x'] + 120, fy(rs, 1.25), 1.25), {}
+    if t < 19.0:
+        return Cam(max(SLIP_X1 - 50, rs['x'] + 150), -120, 0.75), {}
+    if t < 20.6:
+        return Cam(rs['x'] + 120, fy(rs, 1.2), 1.2), {'posts': 1}
+    if t < 21.5:
+        return Cam(QX + 260, -330, 0.55), {}
+    hx = hinge_x(tt)
+    if t < 25.0:
+        k = seg(t, 22.0, 22.5) * (1 - seg(t, 22.7, 23.3))
+        settle = seg(t, 23.4, 24.9)
+        cx = lerp(rs['x'] + 120, hx + 490, settle)
+        return Cam(cx, lerp(-280, -270, settle), lerp(0.85, 1.05, k) * lerp(1, 1.2, settle)), {}
+    if t < 28.0:
+        return Cam(hx + 490, -260, 1.6), {}
+    k = ease((t - 28.0) / 2.0)
+    return Cam(hx + lerp(490, 860, k), lerp(-260, -380, k), 1.6 * (0.36 / 1.6) ** k), {}
+
+
 def camera(t):
     """Returns (Cam, flags) for real time t."""
+    if VERT:
+        return camera_vertical(t)
     tt = tau(t)
     rs = rider_state(tt)
     if t < 4.0:
@@ -1047,9 +1095,9 @@ def build_sky():
                    density=0.25, slen=(30, 120), sw=(4, 12), var=10, angle=0.0, angvar=0.08, step=60)
     rng = random.Random(77)
     for i in range(16):
-        cx, cy = rng.uniform(-100, W + 100), rng.uniform(60, 470)
+        cx, cy = rng.uniform(-100, W + 100), rng.uniform(60, 470) * H / 1080
         L, h = rng.uniform(260, 700), rng.uniform(26, 70)
-        lit = cy > 250
+        lit = cy > 250 * H / 1080
         base = (236, 150, 130) if lit else (160, 116, 152)
         hi = (255, 210, 156) if lit else (232, 160, 150)
         pts = [(cx - L / 2, cy), (cx - L * 0.3, cy - h), (cx + L * 0.1, cy - h * 1.2),
@@ -1059,7 +1107,7 @@ def build_sky():
     # sun with glow
     arr = np.asarray(img).astype(np.float32)
     yy, xx = np.mgrid[0:H, 0:W]
-    sx, sy = 1630, 372
+    sx, sy = int(W * 0.85), int(H * 0.345)
     r = np.sqrt((xx - sx) ** 2 + ((yy - sy) * 1.3) ** 2)
     glow = np.exp(-r / 260.0)[..., None] * np.array([90, 60, 20, 0], np.float32)
     arr = np.clip(arr + glow, 0, 255)
@@ -1306,7 +1354,7 @@ def draw_posts(p, cam):
 
 def draw_gulls(p, t):
     for i in range(6):
-        sx = (i * 397 + t * (30 + 12 * (i % 3))) % 2300 - 200
+        sx = (i * 397 + t * (30 + 12 * (i % 3))) % (W + 380) - 200
         sy = 110 + (i * 131) % 280 + 14 * math.sin(t * 0.9 + i)
         sz = 10 + (i % 3) * 5
         fl = math.sin(t * 7 + i * 1.7)
