@@ -44,7 +44,7 @@ put(cr, 5.45, 1, pan=.4); put(np.roll(cr, 9000) * .8, 5.45, 1, pan=-.4)
 # running footsteps and doors slamming
 for k, st in enumerate(np.arange(3.65, 4.95, .14)):
     m = int(.07 * SR); put(lp(rng.standard_normal(m), .3) * env(m, .001, .02), st + rng.uniform(0, .04), .22, pan=rng.uniform(-.3, .3))
-for st, pan in [(4.94, -.2), (4.99, .4), (5.04, -.4)]:
+for st, pan in [(5.01, -.3), (5.02, .4), (4.97, -.4)]:
     m = int(.4 * SR); tt = np.arange(m) / SR
     put((np.sin(2*np.pi*(70 + 60*np.exp(-tt*30))*tt) * env(m, .001, .09) + lp(rng.standard_normal(m), .5) * env(m, .0005, .02)), st, .45, pan=pan)
 # voice on top

@@ -144,9 +144,10 @@ function house(x, z, face, wm, seed, withDoor = false) {
   gableRoof(6, 6, 2.6, seed % 2 ? mat.roof : mat.roof2, g, 4);
   box(.55, 1.4, .55, mat.stone, 1.7, 5.6, -1, g);
   for (const wx of [-1.9, 1.9]) { box(1.35, 1.35, .14, mat.frame, wx, 2.55, 3.03, g); windows.push(box(1.05, 1.05, .2, mat.win, wx, 2.55, 3.05, g)); box(1.05, .08, .22, mat.frame, wx, 2.55, 3.07, g); }
-  box(1.55, 2.55, .12, mat.frame, 0, 1.27, 3.02, g);
-  const pivot = new THREE.Group(); pivot.position.set(-.65, 0, 3.1); g.add(pivot);
-  box(1.3, 2.4, .14, mat.door, .65, 1.2, 0, pivot); box(.12, .12, .1, M('#d9b45a'), 1.1, 1.2, .1, pivot);
+  box(1.85, 3.05, .12, mat.frame, 0, 1.52, 3.02, g);
+  box(1.6, 2.9, .06, M('#22160f'), 0, 1.45, 3.07, g);   // dark doorway
+  const pivot = new THREE.Group(); pivot.position.set(-.8, 0, 3.12); g.add(pivot);
+  box(1.6, 2.9, .14, mat.door, .8, 1.45, 0, pivot); box(.12, .12, .1, M('#d9b45a'), 1.35, 1.4, .1, pivot);
   box(1.8, .25, .8, mat.stone, 0, .12, 3.4, g);       // doorstep
   g.updateMatrixWorld(true);
   const info = { g, pivot, door: g.localToWorld(V3(0, 0, 3.7)), inside: g.localToWorld(V3(0, 0, 1.0)) };
@@ -323,13 +324,13 @@ function setTime(tod, focus) {
 // ---------- shots: a hard cut on each phrase, every shot slowly pushes in ----------
 const SHOTS = [
   { t0: 0, t1: 1.45, tod: 'dusk', from: [V3(4, 72, 44), V3(0, 0, -12)], to: [V3(3, 60, 33), V3(0, 2, -14)] },                    // aerial over the town
-  { t0: 1.45, t1: 3.62, tod: 'dusk', from: [V3(1.6, 13.0, -22.5), V3(0, 14.3, -32)], to: [V3(.9, 13.4, -25.2), V3(0, 14.3, -32)] },  // the bell, through the arches
-  { t0: 3.62, t1: 4.55, tod: 'dusk', from: [V3(.6, 5.4, 25), V3(0, 1.3, 6)], to: [V3(.4, 4.7, 22), V3(0, 1.3, 5)] },                  // street: everyone runs
-  { t0: 4.55, t1: 5.45, tod: 'dusk', from: [V3(2.2, 2.9, 14.6), V3(-4.5, 1.6, 8.4)], to: [V3(1.5, 2.6, 13.4), V3(-4.5, 1.6, 8.4)] },   // a door slams
-  { t0: 5.45, t1: 6.75, tod: 'night', from: [V3(WS.x + 5.6, 3.4, WS.z + .4), V3(WS.x - .9, 2.3, WS.z - 2.8)], to: [V3(WS.x + 4.9, 3.2, WS.z + .2), V3(WS.x - .9, 2.4, WS.z - 2.8)] }, // inside: kid at the window
-  { t0: 6.75, t1: 8.25, tod: 'night', from: [V3(-1.8, 13.1, -23.6), V3(0, 14.6, -32)], to: [V3(-1.1, 13.5, -25.8), V3(0, 14.6, -32)] }, // the bell at night
-  { t0: 8.25, t1: 9.35, tod: 'night', from: [V3(WS.x - .35, 2.75, WS.z + 3.9), V3(WS.x, 2.62, WS.z - .7)], to: [V3(WS.x - .2, 2.72, WS.z + 3.0), V3(WS.x, 2.62, WS.z - .7)] }, // shocked face through the window
-  { t0: 9.35, t1: 11.0, tod: 'night', from: [V3(.4, 3.6, 13), V3(.3, 1.3, -6)], to: [V3(.3, 2.8, 7), V3(.3, 1.2, -6)] },              // empty street, brother
+  { t0: 1.45, t1: 3.68, tod: 'dusk', from: [V3(1.6, 13.0, -22.5), V3(0, 14.3, -32)], to: [V3(.9, 13.4, -25.2), V3(0, 14.3, -32)] },  // the bell, through the arches
+  { t0: 3.68, t1: 4.55, tod: 'dusk', from: [V3(.6, 5.4, 25), V3(0, 1.3, 6)], to: [V3(.4, 4.7, 22), V3(0, 1.3, 5)] },                  // street: everyone runs
+  { t0: 4.55, t1: 5.57, tod: 'dusk', from: [V3(2.2, 2.9, 14.6), V3(-4.5, 1.6, 8.4)], to: [V3(1.5, 2.6, 13.4), V3(-4.5, 1.6, 8.4)] },   // a door slams
+  { t0: 5.57, t1: 6.72, tod: 'night', from: [V3(WS.x + 5.6, 3.4, WS.z + .4), V3(WS.x - .9, 2.3, WS.z - 2.8)], to: [V3(WS.x + 4.9, 3.2, WS.z + .2), V3(WS.x - .9, 2.4, WS.z - 2.8)] }, // inside: kid at the window
+  { t0: 6.72, t1: 8.38, tod: 'night', from: [V3(-1.8, 13.1, -23.6), V3(0, 14.6, -32)], to: [V3(-1.1, 13.5, -25.8), V3(0, 14.6, -32)] }, // the bell at night
+  { t0: 8.38, t1: 9.20, tod: 'night', from: [V3(WS.x - .35, 2.75, WS.z + 3.9), V3(WS.x, 2.62, WS.z - .7)], to: [V3(WS.x - .2, 2.72, WS.z + 3.0), V3(WS.x, 2.62, WS.z - .7)] }, // shocked face through the window
+  { t0: 9.20, t1: 11.0, tod: 'night', from: [V3(.4, 3.6, 13), V3(.3, 1.3, -6)], to: [V3(.3, 2.8, 7), V3(.3, 1.2, -6)] },              // empty street, brother
 ];
 const CAPS = [
   [.08, 'every night'], [.72, 'at', 'NINE', '#ff52d9'], [1.52, "our town's bell"], [2.40, 'rings', 'ONCE', '#ffd23f'],
@@ -361,6 +362,7 @@ window.renderFrame = function (f) {
   const u = io(clamp((t - sh.t0) / (sh.t1 - sh.t0)));
   const pos = sh.from[0].clone().lerp(sh.to[0], u), look = sh.from[1].clone().lerp(sh.to[1], u);
   let jx = Math.sin(t * 1.7) * .03, jy = Math.cos(t * 1.3) * .03;
+  { const d = t - (villagers[0].start + villagers[0].dur + .2); if (d > 0 && d < .25) { jx += Math.sin(d * 90) * .06 * (1 - d / .25); jy += Math.cos(d * 75) * .05 * (1 - d / .25); } }
   for (const s of SWINGS.slice(1)) { const d = t - s - .3; if (d > 0 && d < .3) { jx += Math.sin(d * 80) * .12 * (1 - d / .3); jy += Math.cos(d * 70) * .1 * (1 - d / .3); } }
   pos.sub(look).multiplyScalar(LENS_K).add(look);
   camera.position.set(pos.x + jx, pos.y + jy, pos.z); camera.lookAt(look);
@@ -369,26 +371,32 @@ window.renderFrame = function (f) {
   bellPivot.rotation.z = bellAngle(t);
   // villagers run to their door and step inside; the doors swing shut behind them
   for (const v of villagers) {
+    v.c.g.scale.setScalar(.78);
     const k = clamp((t - v.start) / v.dur), d = v.house.door, inn = v.house.inside;
     const p = k < .82 ? v.from.clone().lerp(d, io(k / .82) * .9 + k / .82 * .1) : d.clone().lerp(inn, (k - .82) / .18);
-    v.c.g.position.copy(p); v.c.g.visible = t >= 3.0 && t < 5.45 && k < 1;
+    v.c.g.position.copy(p); v.c.g.visible = t >= 3.0 && t < 5.57 && k < 1;
     const dir = (k < .82 ? d.clone().sub(v.from) : inn.clone().sub(d)); v.c.g.rotation.y = Math.atan2(dir.x, dir.z);
-    pose(v.c, t * 15, .85); v.c.g.position.y = Math.abs(Math.sin(t * 15)) * .12;
+    pose(v.c, t * 15, .85); v.c.g.position.y = Math.abs(Math.sin(t * 15)) * .1;
     v.c.headG.rotation.y = k < .5 ? Math.sin(t * 6) * .25 : 0;     // glance back over the shoulder
   }
-  villagers.forEach((v, i) => { const tc = v.start + v.dur + .02; v.house.pivot.rotation.y = -(1 - io(clamp((t - tc) / .2))) * 1.35; });
+  villagers.forEach(v => {
+    // open (swung inward) while they run up; slams shut just after they are inside, with a little bounce
+    const tc = v.start + v.dur + .04, u = clamp((t - tc) / .16);
+    const ang = u < 1 ? (1 - u * u) * 1.45 : Math.sin(clamp((t - tc - .16) / .22) * Math.PI) * .1 * Math.exp(-(t - tc - .16) * 6);
+    v.house.pivot.rotation.y = ang;
+  });
 
   // kid at the window: worried, then shocked (a little jump back)
-  kid.setFace(t >= 8.25 ? 'shock' : 'worried');
+  kid.setFace(t >= 8.38 ? 'shock' : 'worried');
   pose(kid, 0, 0); kid.armL.rotation.x = -.55; kid.armR.rotation.x = -.55;
-  kid.g.rotation.y = t < 8.25 ? .95 : 0;
-  kid.headG.rotation.y = t < 8.25 ? -.15 + Math.sin(t * 1.2) * .05 : 0;
-  const jump = t >= 8.25 ? Math.sin(clamp((t - 8.25) / .3) * Math.PI) * .18 : 0;
-  kid.g.position.set(WS.x - (t < 8.25 ? .3 : 0), jump, WS.z + (t < 8.25 ? -2.4 : -.9)); kid.headG.rotation.x = t >= 8.25 ? -.08 * Math.exp(-(t - 8.25) * 4) : 0;
-  if (t >= 8.25) { kid.armL.rotation.x = -.5 - 1.4 * outC(clamp((t - 8.25) / .2)); kid.armR.rotation.x = kid.armL.rotation.x; kid.armL.rotation.z = -.3; kid.armR.rotation.z = .3; } else { kid.armL.rotation.z = 0; kid.armR.rotation.z = 0; }
+  kid.g.rotation.y = t < 8.38 ? .95 : 0;
+  kid.headG.rotation.y = t < 8.38 ? -.15 + Math.sin(t * 1.2) * .05 : 0;
+  const jump = t >= 8.38 ? Math.sin(clamp((t - 8.38) / .3) * Math.PI) * .18 : 0;
+  kid.g.position.set(WS.x - (t < 8.38 ? .3 : 0), jump, WS.z + (t < 8.38 ? -2.4 : -.9)); kid.headG.rotation.x = t >= 8.38 ? -.08 * Math.exp(-(t - 8.38) * 4) : 0;
+  if (t >= 8.38) { kid.armL.rotation.x = -.5 - 1.4 * outC(clamp((t - 8.38) / .2)); kid.armR.rotation.x = kid.armL.rotation.x; kid.armL.rotation.z = -.3; kid.armR.rotation.z = .3; } else { kid.armL.rotation.z = 0; kid.armR.rotation.z = 0; }
 
   // brother alone under the lamp, back to the camera; turns his head at the very end
-  brother.g.position.set(LAMP.x - 1.8, 0, LAMP.z + .3); brother.g.visible = t >= 9.35;
+  brother.g.position.set(LAMP.x - 1.8, 0, LAMP.z + .3); brother.g.visible = t >= 9.20;
   brother.g.rotation.y = Math.PI; pose(brother, 0, 0);
   const turn = io(clamp((t - 10.1) / .45)); brother.headG.rotation.y = turn * 1.25; brother.setFace(turn > .5 ? 'scared' : 'neutral');
 
