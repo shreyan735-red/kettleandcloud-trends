@@ -3,6 +3,11 @@
 // Every frame is a pure function of time; renderFrame(f) draws frame f at 30 fps.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from './addons/RoundedBoxGeometry.js';
+import { EffectComposer } from './addons/postprocessing/EffectComposer.js';
+import { RenderPass } from './addons/postprocessing/RenderPass.js';
+import { N8AOPass } from './addons/N8AO.js';
+import { UnrealBloomPass } from './addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from './addons/postprocessing/OutputPass.js';
 
 const W = 1080, H = 1920, FPS = 30, DUR = 11.0;
 window.TOTAL_FRAMES = Math.round(DUR * FPS);
@@ -23,7 +28,16 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const out = document.createElement('canvas'); out.width = W; out.height = H; document.body.appendChild(out);
 const octx = out.getContext('2d');
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, W / H, .1, 700);
+const camera = new THREE.PerspectiveCamera(40, W / H, .3, 420);
+const composer = new EffectComposer(renderer); composer.setPixelRatio(1); composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, camera));
+const ao = new N8AOPass(scene, camera, W, H);
+Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: .6, intensity: 2.2, aoSamples: 16, denoiseSamples: 8, denoiseRadius: 10, halfRes: false, gammaCorrection: false, screenSpaceRadius: false });
+ao.configuration.color = new THREE.Color('#1c1a2a');
+
+composer.addPass(ao);
+const bloom = new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), .15, .45, .9); composer.addPass(bloom);
+composer.addPass(new OutputPass());
 
 // ---------- textures ----------
 function canvasTex(w, h, draw, rep, nearest) {
@@ -43,6 +57,41 @@ const pathTex = canvasTex(64, 64, (x, w, h) => {
 const woodTex = canvasTex(64, 64, (x, w, h) => {
   for (let i = 0; i < 8; i++) { x.fillStyle = ['#b98552', '#ad7a49', '#c08d5a'][i % 3]; x.fillRect(0, i * 8, w, 8); x.fillStyle = 'rgba(60,35,15,.35)'; x.fillRect(0, i * 8 + 7, w, 1); }
 }, [4, 3]);
+const hexRGB = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const shade = (rgb, k) => `rgb(${rgb.map(v => Math.max(0, Math.min(255, Math.round(v * k)))).join(',')})`;
+// mottled pixel block (leaves, grass): every pixel a slightly different shade of the base, a few light specks
+function pixTex(base, n = 16, spread = .1, specks = 0, speckCols = ['#ffffff'], seed = 1, rep) {
+  const rgb = hexRGB(base);
+  const t = canvasTex(n, n, (x) => { const r = rng(seed); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { x.fillStyle = shade(rgb, 1 + (r() - .5) * 2 * spread); x.fillRect(i, j, 1, 1); }
+    for (let k = 0; k < specks; k++) { x.fillStyle = speckCols[Math.floor(r() * speckCols.length)]; x.fillRect(Math.floor(r() * n), Math.floor(r() * n), 1, 1); } }, rep, true);
+  t.minFilter = THREE.NearestMipmapLinearFilter; return t;
+}
+// clapboard siding: horizontal planks with a thin shadow line under each
+function sidingTex(base, rows = 11, seed = 2) {
+  const rgb = hexRGB(base);
+  return canvasTex(128, 128, (x, w, h) => { const r = rng(seed); const rh = h / rows;
+    for (let i = 0; i < rows; i++) { x.fillStyle = shade(rgb, 1 + (r() - .5) * .04); x.fillRect(0, i * rh, w, rh); x.fillStyle = shade(rgb, .82); x.fillRect(0, i * rh + rh - 2, w, 2); x.fillStyle = shade(rgb, 1.04); x.fillRect(0, i * rh, w, 1); } });
+}
+function roofTexF(base, seed = 3) {
+  const rgb = hexRGB(base);
+  return canvasTex(128, 128, (x, w, h) => { const r = rng(seed); const rows = 9, rh = h / rows;
+    for (let i = 0; i < rows; i++) for (let c = 0; c < 6; c++) { const cw = w / 6, ox = (i % 2) * cw / 2; x.fillStyle = shade(rgb, 1 + (r() - .5) * .12); x.fillRect(c * cw - ox, i * rh, cw, rh); x.fillStyle = shade(rgb, .78); x.fillRect(c * cw - ox, i * rh, 2, rh); }
+    for (let i = 0; i < rows; i++) { x.fillStyle = shade(rgb, .72); x.fillRect(0, i * rh + rh - 3, w, 3); } });
+}
+function grainTex(base, seed = 4, vertical = false) {
+  const rgb = hexRGB(base);
+  return canvasTex(64, 64, (x, w, h) => { const r = rng(seed); x.fillStyle = base; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) { x.fillStyle = shade(rgb, .84 + r() * .1); const a = r() * w, b = r() * h; vertical ? x.fillRect(a, 0, 1 + r() * 2, h) : x.fillRect(0, b, w, 1 + r() * 2); }
+    for (let i = 0; i < 4; i++) { x.fillStyle = shade(rgb, .7); x.beginPath(); x.ellipse(r() * w, r() * h, vertical ? 1.5 : 4, vertical ? 4 : 1.5, 0, 0, 7); x.fill(); } });
+}
+// meadow: mottled grass with tiny white / yellow flower dots (ground outside the lawns)
+const meadowTex = pixTex('#79c443', 64, .08, 70, ['#ffffff', '#fff3a0', '#ffe066', '#f7f7f7'], 11, [110, 110]);
+const lawnTex = canvasTex(64, 64, (x, w, h) => {
+  const r = rng(12), a = hexRGB('#86d34d'), b = hexRGB('#78c545');
+  for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) { x.fillStyle = shade(j < h / 2 ? b : a, 1 + (r() - .5) * .07); x.fillRect(i, j, 1, 1); }
+}, [16, 20], true);
+const leafTexs = ['#8bd04b', '#72bd3e', '#5ea935', '#99d659'].map((c, i) => pixTex(c, 16, .13, 5, ['#b8e87e', '#4f9a2c'], 20 + i));
+const leafGray = pixTex('#d9d9d9', 16, .15, 6, ['#ffffff', '#a8a8a8'], 30);
 function skyTex(stops, stars) {
   return canvasTex(256, 1024, (x, w, h) => {
     const g = x.createLinearGradient(0, 0, 0, h); stops.forEach(([p, c]) => g.addColorStop(p, c)); x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -58,16 +107,16 @@ const SKY = {
 // ---------- materials ----------
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, metalness: 0, ...o });
 const mat = {
-  grass: M('#ffffff', { map: grassTex }), path: M('#ffffff', { map: pathTex }), stone: M('#e7e4dd'), pebble: M('#f4f3ef'),
-  wallA: M('#eef0f3'), wallB: M('#e9e5dd'), wallC: M('#f3f1ec'), roof: M('#5f86cc'), roof2: M('#5378bd'),
-  door: M('#86593a'), frame: M('#fbfbf8'), trunk: M('#7b5635'), fence: M('#dcbf93'),
+  grass: M('#ffffff', { map: meadowTex }), lawn: M('#ffffff', { map: lawnTex }), path: M('#ffffff', { map: pathTex }), stone: M('#ffffff', { map: sidingTex('#ecebe7', 14, 5) }), pebble: M('#f4f3ef'),
+  wallA: M('#ffffff', { map: sidingTex('#e6ebf0', 11, 6) }), wallB: M('#ffffff', { map: sidingTex('#ebe6dc', 11, 7) }), wallC: M('#ffffff', { map: sidingTex('#f1efe9', 11, 8) }), roof: M('#ffffff', { map: roofTexF('#5f86cc', 9) }), roof2: M('#ffffff', { map: roofTexF('#5277bd', 10) }),
+  door: M('#ffffff', { map: grainTex('#8a5c3b', 13, true) }), frame: M('#fbfbf8'), trunk: M('#ffffff', { map: grainTex('#7b5635', 14, true) }), fence: M('#ffffff', { map: grainTex('#d8bb8e', 15, true) }),
   win: M('#a9c6e6', { emissive: new THREE.Color('#ffb24a'), emissiveIntensity: 0 }),
-  bell: new THREE.MeshStandardMaterial({ color: '#f4b93e', roughness: .42, metalness: .15, emissive: new THREE.Color('#5a3a08'), emissiveIntensity: .35 }), beam: M('#8a6440'),
+  bell: new THREE.MeshStandardMaterial({ color: '#f4b93e', roughness: .42, metalness: .15, emissive: new THREE.Color('#5a3a08'), emissiveIntensity: .35 }), beam: M('#ffffff', { map: grainTex('#8f6842', 16) }),
   lampGlass: M('#fff1c8', { emissive: new THREE.Color('#ffcf7a'), emissiveIntensity: 0 }), dark: M('#30303a'),
-  floor: M('#ffffff', { map: woodTex }), roomWall: M('#f1e7d6'), shelf: M('#9c6f45'),
+  floor: M('#ffffff', { map: woodTex }), roomWall: M('#f1e7d6'), shelf: M('#ffffff', { map: grainTex('#a0734a', 17) }),
   jar: new THREE.MeshStandardMaterial({ color: '#cfe9ff', roughness: .1, metalness: 0, transparent: true, opacity: .45 }),
 };
-const leafMats = ['#8fd24e', '#77c03f', '#68b437', '#9bd85a'].map(c => M(c));
+const leafMats = leafTexs.map(t => M('#ffffff', { map: t }));
 
 // ---------- builders ----------
 const add = (o, parent = scene, cast = true) => { o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
@@ -75,7 +124,8 @@ const box = (w, h, d, m, x, y, z, parent) => { const o = new THREE.Mesh(new THRE
 const rbox = (w, h, d, r, m, x, y, z, parent) => { const o = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), m); o.position.set(x, y, z); return add(o, parent); };
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), mat.grass); ground.rotation.x = -Math.PI / 2; add(ground, scene, false);
-const path = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 80), mat.path); path.rotation.x = -Math.PI / 2; path.position.set(0, .02, -6); add(path, scene, false);
+const lawn = new THREE.Mesh(new THREE.PlaneGeometry(64, 80), mat.lawn); lawn.rotation.x = -Math.PI / 2; lawn.position.set(0, .04, -8); add(lawn, scene, false);
+const path = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 80), mat.path); path.rotation.x = -Math.PI / 2; path.position.set(0, .09, -6); add(path, scene, false);
 // white stones lining the path (a signature of the reference)
 for (let z = 18; z > -29; z -= 1.7) for (const x of [-2.5, 2.5]) rbox(.75, .42, .6, .16, mat.pebble, x, .2, z);
 
@@ -122,7 +172,7 @@ const hillM = [M('#7fc24a'), M('#6cb33e')];
 const hills = [[-110, -170, 75], [10, -200, 95], [120, -165, 70], [-190, -70, 70], [190, -40, 70]];
 hills.forEach(([x, z, s], i) => { const h = new THREE.Mesh(new THREE.SphereGeometry(s, 16, 8), hillM[i % 2]); h.scale.y = .42; h.position.set(x, -4, z); scene.add(h); });
 {
-  const n = 900, im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), M('#ffffff'), n), r = rng(21), m4 = new THREE.Matrix4(), c = new THREE.Color();
+  const n = 900, im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), M('#ffffff', { map: leafGray }), n), r = rng(21), m4 = new THREE.Matrix4(), c = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const [hx, hz, s] = hills[i % hills.length], a = r() * 6.28, d = Math.sqrt(r()) * s * .9;
     const x = hx + Math.cos(a) * d, z = hz + Math.sin(a) * d, y = -4 + .42 * Math.sqrt(Math.max(0, s * s - d * d));
@@ -255,17 +305,17 @@ const hemi = new THREE.HemisphereLight('#e4e8ff', '#7fae58', 1.8); scene.add(hem
 const sun = new THREE.DirectionalLight('#ffe2c4', 1.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 }); sun.shadow.bias = -.0004; sun.shadow.radius = 4; scene.add(sun, sun.target);
 const moonFill = new THREE.SpotLight('#a9c0ff', 0, 30, .55, .7, 1); moonFill.position.set(WS.x + 1.5, 5.5, WS.z + 9); moonFill.target.position.set(WS.x, 2.5, WS.z); scene.add(moonFill, moonFill.target);
-const bellLight = new THREE.SpotLight('#c4d2ff', 0, 30, .35, .5, 1); bellLight.position.set(-3, 16, -22); bellLight.target.position.set(0, 14.5, -32); scene.add(bellLight, bellLight.target);
+const bellLight = new THREE.SpotLight('#c4d2ff', 0, 30, .35, .5, 1); bellLight.position.set(-3, 13.2, -22); bellLight.target.position.set(0, 14.2, -32); scene.add(bellLight, bellLight.target);
 function setTime(tod, focus) {
   const night = tod === 'night';
   scene.background = SKY[tod];
-  scene.fog = new THREE.Fog(night ? '#17284a' : '#dcc0cf', night ? 40 : 90, night ? 180 : 330);
+  scene.fog = new THREE.Fog(night ? '#1b2b4e' : '#c4d2ef', night ? 45 : 70, night ? 220 : 420);
   hemi.color.set(night ? '#6f86d0' : '#e4e8ff'); hemi.groundColor.set(night ? '#1a2a34' : '#7fae58'); hemi.intensity = night ? .9 : 1.8;
   sun.color.set(night ? '#b8c8ff' : '#ffe0c0'); sun.intensity = night ? .9 : 1.9;
   sun.position.set(focus.x + (night ? -18 : 28), night ? 42 : 26, focus.z + 24); sun.target.position.copy(focus);
   for (const w of windows) { w.material.emissiveIntensity = night ? 1.8 : 0; w.material.color.set(night ? '#ffd890' : '#a9c6e6'); }
-  mat.lampGlass.emissiveIntensity = night ? 2.4 : 0; lampLight.intensity = night ? 95 : 0;
-  roomLight.intensity = night ? 18 : 0; moonFill.intensity = night ? 26 : 0; bellLight.intensity = night ? 140 : 70; bellLight.color.set(night ? '#c4d2ff' : '#ffd9a8');
+  mat.lampGlass.emissiveIntensity = night ? 2.4 : 0; lampLight.intensity = night ? 75 : 0;
+  roomLight.intensity = night ? 11 : 0; moonFill.intensity = night ? 26 : 0; bellLight.intensity = night ? 85 : 70; bellLight.color.set(night ? '#c4d2ff' : '#ffd9a8');
 }
 
 // ---------- shots: a hard cut on each phrase, every shot slowly pushes in ----------
@@ -339,7 +389,8 @@ window.renderFrame = function (f) {
   brother.g.rotation.y = Math.PI; pose(brother, 0, 0);
   const turn = io(clamp((t - 10.1) / .45)); brother.headG.rotation.y = turn * 1.25; brother.setFace(turn > .5 ? 'scared' : 'neutral');
 
-  renderer.render(scene, camera);
+  bloom.strength = sh.tod === 'night' ? .22 : .12;
+  composer.render();
   octx.drawImage(renderer.domElement, 0, 0);
   const vg = octx.createRadialGradient(W / 2, H * .45, H * .32, W / 2, H * .5, H * .8);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.3)'); octx.fillStyle = vg; octx.fillRect(0, 0, W, H);
