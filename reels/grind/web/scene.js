@@ -1,6 +1,6 @@
 // "Discipline" climb: a 10 s stick-figure reel on a dark stage staircase.
 // Every frame is a pure function of time: renderFrame(f) draws frame f (30 fps).
-const W = 1080, H = 1920, FPS = 30, DUR = 10;
+const W = 1080, H = 1920, FPS = 30, DUR = 20;
 window.TOTAL_FRAMES = DUR * FPS;
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 
@@ -33,7 +33,7 @@ const add = (a, b) => P(a.x + b.x, a.y + b.y);
 const rot = (p, c, a) => { const s = Math.sin(a), co = Math.cos(a), dx = p.x - c.x, dy = p.y - c.y; return P(c.x + dx * co - dy * s, c.y + dx * s + dy * co); };
 
 // ---------- world: the staircase ----------
-const R = 74, RISE = 56, NT = 17;          // tread run, riser height, top landing tread
+const R = 74, RISE = 56, NT = 30;          // tread run, riser height, top landing tread
 const V = P(-58, -34);                       // depth vector (into the screen, up-right)
 const ZF = P(V.x * .5, V.y * .5);           // characters walk mid-depth
 const treadY = n => -Math.min(n, NT) * RISE;
@@ -42,12 +42,14 @@ const treadCX = n => n * R + R / 2;
 
 // ---------- timeline ----------
 // discipline progress (in treads). Stops at k+.5 so both feet are planted.
-const S_KEYS = [[0, 0], [1.2, 3, 'lin'], [2.1, 4.5, 'out'], [2.95, 4.5], [4.3, 7.5], [5.05, 7.5], [6.1, 10.5], [7.05, 10.5], [9.35, 16.5], [10, 16.5]];
+const S_KEYS = [[0, 0], [1.2, 3, 'lin'], [2.1, 4.5, 'out'], [2.95, 4.5], [4.3, 7.5], [5.05, 7.5], [6.2, 10.5], [7.55, 10.5], [8.6, 13.5], [9.6, 13.5], [10.3, 15.5, 'in'], [15.4, 29.5, 'lin'], [16.6, 31.5, 'out'], [20, 31.5]];
 const sD = t => kf(t, S_KEYS);
 const CAST1 = .7, OBJ1 = 6, HIT1 = 2.55;      // rain cloud
 const CAST2 = 3.1, OBJ2 = 10.5, HIT2 = 4.55;  // brick wall
-const LEAP = 6.05, BARGE = 6.5;
+const CAST3 = 5.4, OBJ3 = 14.2, HIT3 = 7.3;    // cozy bed + snooze alarm
+const LEAP = 8.6, BARGE = 9.05;
 const KICK = HIT1 - .05, PUNCH = HIT2 - .02, RELEASE = BARGE;
+const WIN = 17.0;   // victory at the top
 
 // ---------- figure rig ----------
 const RIG = { thigh: 86, shin: 86, torso: 122, neck: 12, head: 31, upper: 64, fore: 60, hipH: 136, foot: 20 };
@@ -446,6 +448,50 @@ function drawBlanket(c, t, disc, spot) {
   for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(k * 45, -190); c.lineTo(k * 52, 170); c.stroke(); c.beginPath(); c.moveTo(-130, k * 60); c.lineTo(130, k * 60); c.stroke(); }
   c.restore();
 }
+function drawBed(c, t) {   // temptation 3: a cozy bed with a ringing SNOOZE alarm
+  const grow = clamp((t - (CAST3 + .72)) / .4);
+  if (grow <= 0) return;
+  const lt = t - HIT3; if (lt > 1.5) return;
+  const BX = treadCX(OBJ3) + ZF.x, baseL = groundAt(BX - 140), baseR = groundAt(BX + 140), top = Math.min(baseL, baseR) - 120;
+  const k = ease.back(grow), r = rng(81);
+  const pivY = Math.max(baseL, baseR); c.save(); c.translate(BX, pivY); c.scale(.8, .8); c.translate(-BX, -pivY);
+  const piece = (dx, dy, draw, seed) => {
+    const rr2 = rng(seed); let x = BX + dx, y = top + dy, a = 0;
+    if (lt > 0) { x += (350 + rr2() * 900) * lt; y += (-450 - rr2() * 800) * lt + 2400 * lt * lt; a = (rr2() - .5) * 14 * lt; }
+    c.save(); c.translate(x, y); c.rotate(a); c.scale(k, k); draw(); c.restore();
+  };
+  // legs reach down to the stepped stairs
+  if (lt < 0) { c.fillStyle = '#6b3f1f'; for (const dx of [-130, 120]) { const gy = groundAt(BX + dx); c.fillRect(BX + dx - 9, top + 40, 18, (gy - (top + 40)) * k); } }
+  piece(150, -40, () => { rr(c, -22, -120, 44, 200, 18); c.fillStyle = '#8a5530'; c.fill(); c.strokeStyle = '#4a2a14'; c.lineWidth = 4; c.stroke(); }, 82);   // headboard
+  piece(0, 20, () => { rr(c, -150, -24, 300, 56, 14); c.fillStyle = '#9b6335'; c.fill(); c.strokeStyle = '#4a2a14'; c.lineWidth = 4; c.stroke(); }, 83);    // frame
+  piece(0, -14, () => { rr(c, -145, -26, 290, 40, 16); c.fillStyle = '#f2f2f7'; c.fill(); }, 84);                                                         // mattress
+  piece(-25, -40, () => { c.fillStyle = '#7fb2ff'; c.beginPath(); c.moveTo(-125, 30); c.quadraticCurveTo(-130, -40, -60, -38); c.quadraticCurveTo(40, -55, 110, -30); c.lineTo(115, 30); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 5; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * 45, -45); c.lineTo(i * 45 + 5, 28); c.stroke(); } }, 85);           // blanket
+  piece(100, -62, () => { rr(c, -45, -24, 90, 48, 20); c.fillStyle = '#ffffff'; c.fill(); c.strokeStyle = 'rgba(60,60,90,.3)'; c.lineWidth = 3; c.stroke(); }, 86);  // pillow
+  // the alarm clock on the pillow, ringing (shakes), with a SNOOZE button
+  piece(95, -128 + (lt < 0 ? Math.abs(Math.sin(t * 30)) * -6 : 0), () => {
+    c.rotate(lt < 0 ? Math.sin(t * 40) * .08 : 0);
+    c.fillStyle = '#e04a4a'; c.beginPath(); c.arc(0, 0, 40, 0, 7); c.fill(); c.strokeStyle = '#7a1f1f'; c.lineWidth = 4; c.stroke();
+    for (const s2 of [-1, 1]) { c.fillStyle = '#f0c040'; c.beginPath(); c.arc(s2 * 30, -36, 14, 0, 7); c.fill(); }
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, 30, 0, 7); c.fill();
+    c.strokeStyle = '#222'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -20); c.moveTo(0, 0); c.lineTo(14, 6); c.stroke();
+    c.font = '700 15px Poppins'; c.textAlign = 'center'; c.fillStyle = '#7a1f1f'; c.fillText('SNOOZE', 0, 62);
+  }, 87);
+  if (lt < 0 && grow >= 1) {
+    // ringing marks + floating Zzz
+    c.save(); c.strokeStyle = 'rgba(255,220,120,.9)'; c.lineWidth = 4; c.lineCap = 'round';
+    const ax = BX + 95, ay = top - 128;
+    if (Math.floor(t * 8) % 2 === 0) for (const s2 of [-1, 1]) { c.beginPath(); c.arc(ax, ay, 60, s2 > 0 ? -.6 : Math.PI - .6 + 1.2 - 1.2, s2 > 0 ? .6 : Math.PI + .6); c.stroke(); }
+    c.font = '700 34px Poppins'; c.fillStyle = 'rgba(255,255,255,.85)'; c.textAlign = 'center';
+    for (let i = 0; i < 3; i++) { const u = (t * .5 + i / 3) % 1; c.globalAlpha = Math.sin(Math.PI * u); c.fillText('Z', BX - 40 + i * 18 + Math.sin(u * 6) * 14, top - 90 - u * 150); }
+    c.restore();
+  }
+  // poof when it appears
+  c.save(); c.globalCompositeOperation = 'lighter';
+  { const u = t - (CAST3 + .9); if (u > 0 && u < .8) { const r3 = rng(65); for (let i = 0; i < 10; i++) glow(c, BX + (r3() - .5) * 320, top - r3() * 80 - 100 * u, 60 + 90 * u, 'rgba(255,190,225,A)', .25 * (1 - u / .8)); } }
+  c.restore();
+  c.restore();
+}
 function drawFlag(c, t) {
   const fx = NT * R + 340 + ZF.x, fy = treadY(NT) + ZF.y;
   c.lineCap = 'round';
@@ -468,6 +514,7 @@ const POSE2 = {
   upper: { torso: .02, t0: .5, k0: .25, t1: -.35, k1: .05, a0: 2.65, e0: .2, a1: -.45, e1: 1.6, drop: -46 },
   bargeLoad: { torso: -.12, t0: .5, k0: .75, t1: -.4, k1: .35, a0: .15, e0: 1.9, a1: -.3, e1: 1.6, drop: 28 },
   barge: { torso: .75, t0: .95, k0: .7, t1: -.75, k1: .1, a0: .45, e0: 1.9, a1: -.7, e1: 1.3, drop: 34 },
+  victory: { torso: -.08, t0: .2, k0: .1, t1: -.18, k1: .08, a0: 2.95, e0: .15, a1: 2.75, e1: .25, drop: 0 },
   block: { torso: -.12, t0: .45, k0: .45, t1: -.4, k1: .3, a0: 1.65, e0: .1, a1: 1.35, e1: .15, drop: 6 },
 };
 function strike(p, t, s, win4, ph, poses, shift = 0) {
@@ -484,16 +531,19 @@ function disciplinePose(t) {
   let p = walkPose(s, 1, 'swing', t);
   p = strike(p, t, s, [2.0, 2.15, 2.85, 3.05], [2.12, 2.42, 2.44, 2.55, 2.66, 2.9], [POSE.ready, POSE2.crouch, POSE2.upper, POSE.ready]);
   p = strike(p, t, s, [4.0, 4.15, 4.85, 5.08], [4.15, 4.42, 4.44, 4.55, 4.66, 4.95], [POSE.ready, POSE.kickUp, POSE.kickOut, POSE.ready]);
-  p = strike(p, t, s, [5.95, 6.1, 6.9, 7.1], [6.1, 6.36, 6.38, 6.5, 6.65, 6.95], [POSE.ready, POSE2.bargeLoad, POSE2.barge, POSE.ready], 46);
-  const w = win(t, 9.2, 9.55);
+  p = strike(p, t, s, [6.75, 6.9, 7.6, 7.8], [6.9, 7.17, 7.2, 7.3, 7.42, 7.7], [POSE.ready, POSE.punchUp, POSE.punchOut, POSE.ready], 20);
+  p = strike(p, t, s, [8.5, 8.65, 9.45, 9.65], [8.65, 8.91, 8.93, 9.05, 9.2, 9.5], [POSE.ready, POSE2.bargeLoad, POSE2.barge, POSE.ready], 46);
+  const w = win(t, 16.55, 16.9);
   if (w > 0) p = mixPose(p, fkPose(P(p.hip.x, slopeY(s) - RIG.hipH + ZF.y), 1, POSE.stand), ease.io(w));
+  const v = win(t, WIN, WIN + .3);
+  if (v > 0) { const hop = -Math.sin(clamp((t - WIN) / .45) * Math.PI) * 60; p = mixPose(p, fkPose(P(p.hip.x, slopeY(s) - RIG.hipH + ZF.y + hop), 1, POSE2.victory), ease.out(v)); }
   return p;
 }
 function distractionState(t) {
   const sd = sD(Math.max(0, t - .3)) + 5.6;
   let p = walkPose(sd, -1, 'reach', t, 156);
   const hip0 = p.hip;
-  for (const tc of [CAST1, CAST2]) {
+  for (const tc of [CAST1, CAST2, CAST3]) {
     const w = pulse(t, tc - .15, tc + .05, tc + .62, tc + .85);
     if (w > 0) p = mixPose(p, fkPose(P(hip0.x, hip0.y), -1, POSE.cast), ease.io(w));
   }
@@ -520,11 +570,11 @@ function distractionState(t) {
 function camera(t) {
   const s = sD(t);
   const hip = P(s * R + R / 2 + ZF.x, slopeY(s) - RIG.hipH + ZF.y);
-  const z = kf(t, [[0, 1.02], [2.4, 1.06], [2.55, 1.14, 'out'], [3.1, 1.04], [4.45, 1.06], [4.58, 1.15, 'out'], [5.2, 1.04], [6.4, 1.1], [7.0, 1.0], [9.6, .86], [10, .84]]);
-  const ax = kf(t, [[0, 400], [7.2, 400], [9.6, 330]]), ay = kf(t, [[0, 1170], [7.2, 1170], [9.6, 1290]]);
+  const z = kf(t, [[0, 1.02], [2.4, 1.06], [2.55, 1.14, 'out'], [3.1, 1.04], [4.45, 1.06], [4.58, 1.15, 'out'], [5.2, 1.04], [7.15, 1.06], [7.32, 1.16, 'out'], [7.9, 1.04], [8.9, 1.1], [9.5, 1.0], [10.4, .94], [15.2, .96], [17.2, .86], [20, .8]]);
+  const ax = kf(t, [[0, 400], [10.2, 400], [11.2, 460], [15.2, 460], [17.2, 330]]), ay = kf(t, [[0, 1170], [15.2, 1170], [17.2, 1290]]);
   // shake from impacts
   let sx = 0, sy = 0;
-  for (const [ti, amp] of [[KICK + .05, 26], [PUNCH + .02, 30], [RELEASE, 18]]) {
+  for (const [ti, amp] of [[KICK + .05, 26], [PUNCH + .02, 30], [HIT3 + .02, 30], [RELEASE, 18], [WIN + .4, 10]]) {
     const lt = t - ti; if (lt > 0 && lt < .45) { const k = amp * Math.exp(-lt * 9); sx += Math.sin(lt * 90) * k; sy += Math.cos(lt * 77) * k; }
   }
   // handheld drift
@@ -545,7 +595,7 @@ window.renderFrame = function (f) {
   for (const d of DUST) { const y = (d.y - t * d.v + H) % H, x = (d.x + Math.sin(t * .7 + d.ph) * 10 - off * .3 + W) % W; c.fillStyle = `rgba(190,190,230,${.12 + .1 * Math.sin(t * 2 + d.ph)})`; c.beginPath(); c.arc(x, y, d.s, 0, 7); c.fill(); }
   c.restore();
   // god rays at the top (ending)
-  const rays = win(t, 7.4, 9.0);
+  const rays = win(t, 14.4, 16.4);
   // world
   c.setTransform(cam.z, 0, 0, cam.z, cam.ax - cam.hip.x * cam.z, cam.ay - cam.hip.y * cam.z);
   const s = sD(t);
@@ -567,7 +617,7 @@ window.renderFrame = function (f) {
     c.translate(lx, ly); c.scale(1, .28); glow(c, 0, 0, 420, 'rgba(255,240,220,A)', .55 * rays); c.restore();
   }
   // props behind characters
-  drawFlag(c, t); drawWall(c, t);
+  drawFlag(c, t); drawWall(c, t); drawBed(c, t);
   // characters
   const dist = distractionState(t);
   const disc = disciplinePose(t);
@@ -585,6 +635,9 @@ window.renderFrame = function (f) {
   drawCloud(c, t);
   drawCast(c, t, CAST1, dHand(Math.min(t, CAST1 + .5)), P(CLOUD().x, CLOUD().y + 60), 11);
   drawCast(c, t, CAST2, dHand(Math.min(t, CAST2 + .5)), P(treadCX(OBJ2) + ZF.x, treadY(OBJ2) + ZF.y - 100), 12);
+  drawCast(c, t, CAST3, dHand(Math.min(t, CAST3 + .5)), P(treadCX(OBJ3) + ZF.x, treadY(OBJ3) + ZF.y - 120), 13);
+  const bedHit = P(treadCX(OBJ3) + ZF.x - 125, groundAt(treadCX(OBJ3) + ZF.x - 125) - 175);
+  shards(c, t, HIT3, bedHit, 23, ['#ffffff', '#9ec9ff', '#c98a4a', '#ffd59e'], 20); drawImpact(c, t, HIT3, bedHit, 34);
   const cloudHit = P(CLOUD().x - 40, CLOUD().y + 100);
   const wallHit = P(treadCX(OBJ2) + ZF.x - 110, groundAt(treadCX(OBJ2) + ZF.x) - 80);
   shards(c, t, HIT1, cloudHit, 21, ['#ffffff', '#ffe066', '#6fd3ff', '#7cf08a', '#c48cff', '#ff5b5b', '#e2a35c'], 34);
@@ -592,17 +645,21 @@ window.renderFrame = function (f) {
   drawImpact(c, t, HIT1, cloudHit, 31);
   drawImpact(c, t, HIT2, wallHit, 32);
   drawImpact(c, t, BARGE, P(disc.hip.x + 165, disc.hip.y - 90), 33);
+  if (t > WIN + .1) { const lt = t - WIN - .1, r = rng(90); c.save();
+    for (let i = 0; i < 60; i++) { const an = -Math.PI * (.15 + r() * .7), sp = 500 + r() * 700, x = disc.head.x + Math.cos(an) * sp * Math.min(lt, .5) + Math.sin(lt * 3 + i) * 30 * lt, y = disc.head.y - 40 + Math.sin(an) * sp * Math.min(lt, .5) + 140 * Math.max(0, lt - .5);
+      c.save(); c.translate(x, y); c.rotate(lt * (r() * 10 - 5)); c.globalAlpha = 1 - clamp((lt - 2) / .6); c.fillStyle = ['#ffd23f', '#fff1b0', '#ffb347', '#ffffff'][i % 4]; c.fillRect(-7, -3, 14, 6); c.restore(); }
+    c.restore(); }
   // labels
   const lz = cam.z;
   label(c, 'GRIND', disc.head.x, disc.head.y - RIG.head - 26, 1, 1);
   if (dist.alpha > 0) { const hp = dist.p.head; const la = t > BARGE ? dist.alpha * (1 - win(t, BARGE + .2, BARGE + .6)) : 1; label(c, 'COMFORT', hp.x, Math.min(hp.y, dist.p.hip.y) - RIG.head - 26, la, 1); }
   // screen space: flashes, vignette, grain, fade
   c.setTransform(1, 0, 0, 1, 0, 0);
-  for (const ti of [HIT1, HIT2, BARGE]) { const lt = t - ti; if (lt > 0 && lt < .15) { c.fillStyle = `rgba(255,255,255,${.16 * (1 - lt / .15)})`; c.fillRect(0, 0, W, H); } }
+  for (const ti of [HIT1, HIT2, HIT3, BARGE]) { const lt = t - ti; if (lt > 0 && lt < .15) { c.fillStyle = `rgba(255,255,255,${.16 * (1 - lt / .15)})`; c.fillRect(0, 0, W, H); } }
   const vg = c.createRadialGradient(W / 2, H * .48, H * .25, W / 2, H * .5, H * .75);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.7)'); c.fillStyle = vg; c.fillRect(0, 0, W, H);
   c.save(); c.globalAlpha = .06; c.globalCompositeOperation = 'overlay'; c.drawImage(grains[f % 4], 0, 0, W, H); c.restore();
-  const fi = 0, fo = win(t, 9.65, 10);
+  const fi = 0, fo = win(t, 19.55, 20);
   if (fi + fo > 0) { c.fillStyle = `rgba(0,0,0,${Math.max(fi, fo)})`; c.fillRect(0, 0, W, H); }
 };
 window.grab = q => cv.toDataURL('image/jpeg', q);
