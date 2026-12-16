@@ -232,6 +232,18 @@ function faceTex(kind, skin) {
     x.fillStyle = skin; x.fillRect(0, 0, 256, 256); x.fillStyle = '#1d1713'; x.strokeStyle = '#1d1713'; x.lineCap = 'round';
     const eye = (cx, rx, ry) => { x.beginPath(); x.ellipse(cx, 132, rx, ry, 0, 0, 7); x.fill(); };
     if (kind === 'pale') { x.fillStyle = '#f7f5f1'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#1d1713'; kind = 'shock'; }
+    if (kind === 'blink') { x.lineWidth = 8; x.beginPath(); x.moveTo(82, 134); x.lineTo(110, 134); x.moveTo(146, 134); x.lineTo(174, 134); x.stroke(); x.beginPath(); x.moveTo(114, 186); x.lineTo(142, 186); x.stroke(); return; }
+    if (kind === 'cry') {
+      x.beginPath(); x.ellipse(96, 132, 12, 17, 0, 0, 7); x.ellipse(160, 132, 12, 17, 0, 0, 7); x.fill();
+      x.lineWidth = 7; x.beginPath(); x.moveTo(78, 100); x.lineTo(108, 92); x.moveTo(178, 100); x.lineTo(148, 92); x.stroke();
+      x.beginPath(); x.arc(128, 204, 16, Math.PI + .2, -.2); x.stroke();
+      x.fillStyle = '#6fb6ff'; x.fillRect(86, 150, 12, 46); x.fillRect(150, 150, 12, 40); x.fillRect(84, 196, 16, 10); return;
+    }
+    if (kind === 'talk') {
+      x.beginPath(); x.ellipse(96, 132, 12, 19, 0, 0, 7); x.ellipse(160, 132, 12, 19, 0, 0, 7); x.fill();
+      x.lineWidth = 7; x.beginPath(); x.moveTo(78, 98); x.lineTo(108, 88); x.moveTo(178, 98); x.lineTo(148, 88); x.stroke();
+      x.beginPath(); x.ellipse(128, 194, 13, 11, 0, 0, 7); x.fill(); return;
+    }
     if (kind === 'shout') {
       x.lineWidth = 8; x.beginPath(); x.moveTo(78, 118); x.lineTo(112, 134); x.lineTo(78, 146); x.moveTo(178, 118); x.lineTo(144, 134); x.lineTo(178, 146); x.stroke();
       x.beginPath(); x.ellipse(128, 196, 30, 34, 0, 0, 7); x.fill(); x.fillStyle = '#c24b4b'; x.beginPath(); x.ellipse(128, 212, 18, 12, 0, 0, 7); x.fill();
@@ -260,7 +272,7 @@ function makeChar({ shirt, pants, skin = '#efdcc2', hair, faces = ['neutral'], t
   const armL = limb(.44, 1.0, .44, sm, -.77, 1.98), armR = limb(.44, 1.0, .44, sm, .77, 1.98);
   rbox(.4, .28, .42, .1, km, 0, -1.08, 0, armL); rbox(.4, .28, .42, .1, km, 0, -1.08, 0, armR);
   const headG = new THREE.Group(); headG.position.set(0, 2.06, 0); g.add(headG);
-  const texs = Object.fromEntries(faces.map(f => [f, faceTex(f, skin)]));
+  const texs = Object.fromEntries([...faces, 'blink'].map(f => [f, faceTex(f, skin)]));
   const faceMat = M('#ffffff', { map: texs[faces[0]] });
   const head = new THREE.Mesh(new RoundedBoxGeometry(1.08, 1.0, 1.0, 4, .16), [km, km, km, km, faceMat, km]); head.position.y = .52; add(head, headG);
   rbox(1.22, .5, 1.16, .1, hm, 0, 1.08, -.03, headG);           // one big flat block of hair
@@ -269,7 +281,9 @@ function makeChar({ shirt, pants, skin = '#efdcc2', hair, faces = ['neutral'], t
   rbox(.3, .22, .26, .07, hm, .3, .92, .47, headG);
   if (tuft) rbox(.34, .3, .3, .08, hm, -.08, 1.42, .02, headG);
   if (longHair) { rbox(1.26, 1.25, .34, .1, hm, 0, .42, -.47, headG); rbox(.22, 1.0, .9, .08, hm, -.6, .45, -.05, headG); rbox(.22, 1.0, .9, .08, hm, .6, .45, -.05, headG); }
-  return { g, legL, legR, armL, armR, headG, km, skin, setFace: f => { if (faceMat.map !== texs[f]) { faceMat.map = texs[f]; faceMat.needsUpdate = true; } } };
+  g.rotation.order = 'YXZ';
+  const c = { g, legL, legR, armL, armR, headG, km, skin, face: faces[0], seed: Math.random() * 10, setFace: f => { if (!texs[f]) return; c.face = f; if (faceMat.map !== texs[f]) { faceMat.map = texs[f]; faceMat.needsUpdate = true; } }, showFace: f => { if (faceMat.map !== texs[f]) { faceMat.map = texs[f]; faceMat.needsUpdate = true; } } };
+  return c;
 }
 function pose(ch, ph, amp) { ch.legL.rotation.x = Math.sin(ph) * amp; ch.legR.rotation.x = -Math.sin(ph) * amp; ch.armL.rotation.x = -Math.sin(ph) * amp * .9; ch.armR.rotation.x = Math.sin(ph) * amp * .9; }
 
@@ -300,10 +314,10 @@ const WS = V3(0, 0, 130);
 }
 
 // ---------- cast ----------
-const kid = makeChar({ shirt: '#2fb3a6', pants: '#3d4566', hair: '#7a4a24', faces: ['worried', 'shock', 'shout', 'neutral'] });
-const brother = makeChar({ shirt: '#f08a24', pants: '#2f4f8f', hair: '#c47a2c', faces: ['neutral', 'scared', 'shock'] });
+const kid = makeChar({ shirt: '#2fb3a6', pants: '#3d4566', hair: '#7a4a24', faces: ['worried', 'shock', 'shout', 'neutral', 'smile'] });
+const brother = makeChar({ shirt: '#f08a24', pants: '#2f4f8f', hair: '#c47a2c', faces: ['neutral', 'scared', 'shock', 'cry'] });
 brother.g.scale.setScalar(.72);
-const mom = makeChar({ shirt: '#c25a8e', pants: '#5a3d6b', hair: '#5a341c', faces: ['worried', 'pale', 'shock'], tuft: false, longHair: true });
+const mom = makeChar({ shirt: '#c25a8e', pants: '#5a3d6b', hair: '#5a341c', faces: ['worried', 'pale', 'shock', 'talk'], tuft: false, longHair: true });
 mom.g.scale.setScalar(1.12);
 const villagers = [
   { c: makeChar({ shirt: '#e9bb34', pants: '#6b4a2d', hair: '#3a2618', faces: ['scared', 'neutral'] }), from: V3(-.8, 0, 12.5), house: H1, start: 3.12, dur: 1.35, stand: V3(-1.4, 0, -6) },
