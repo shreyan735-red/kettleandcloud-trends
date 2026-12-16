@@ -144,7 +144,8 @@ function house(x, z, face, wm, seed, withDoor = false) {
   rbox(6, 4, 6, .08, wm, 0, 2, 0, g);
   gableRoof(6, 6, 2.6, seed % 2 ? mat.roof : mat.roof2, g, 4);
   box(.55, 1.4, .55, mat.stone, 1.7, 5.6, -1, g);
-  for (const wx of [-1.9, 1.9]) { box(1.35, 1.35, .14, mat.frame, wx, 2.55, 3.03, g); windows.push(box(1.05, 1.05, .2, mat.win, wx, 2.55, 3.05, g)); box(1.05, .08, .22, mat.frame, wx, 2.55, 3.07, g); }
+  for (const wx of [-1.9, 1.9]) { box(1.35, 1.35, .14, mat.frame, wx, 2.55, 3.03, g); windows.push(box(1.05, 1.05, .2, mat.win, wx, 2.55, 3.05, g)); box(1.05, .08, .22, mat.frame, wx, 2.55, 3.07, g);
+    box(1.4, .32, .4, mat.door, wx, 1.72, 3.25, g); for (let k = 0; k < 5; k++) { box(.06, .3, .06, M('#4f9a2c'), wx - .5 + k * .25, 2.0, 3.27, g); box(.18, .16, .18, M(['#ff8fd0', '#ffe066', '#6fa8ff', '#ff6b6b', '#b98cff'][(k + seed) % 5]), wx - .5 + k * .25, 2.2, 3.27, g); } }
   box(1.85, 3.05, .12, mat.frame, 0, 1.52, 3.02, g);
   const dw = box(1.6, 2.9, .06, M('#22160f', { emissive: new THREE.Color('#ffb25c'), emissiveIntensity: 0 }), 0, 1.45, 3.07, g);   // dark doorway
   const pivot = new THREE.Group(); pivot.position.set(-.8, 0, 3.12); g.add(pivot);
@@ -313,6 +314,64 @@ const WS = V3(0, 0, 130);
   house(WS.x - 5, WS.z + 22, Math.PI, mat.wallA, 1); house(WS.x + 7, WS.z + 28, Math.PI, mat.wallB, 0); tree(WS.x + 1, WS.z + 16, 1.2);
 }
 
+
+// ---------- life in the town: windmill, flower hill, well, yard props, smoke, birds, fireflies ----------
+const windmill = new THREE.Group(); windmill.position.set(-17, 0, -37); scene.add(windmill);
+{
+  const hill = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 10), mat.grass); hill.scale.y = .3; hill.position.y = -1.5; add(hill, windmill, false);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.2, 10, 8), mat.wallA); body.position.y = 7.5; add(body, windmill);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(3.0, 3.2, 8), mat.roof); cap.position.y = 14.1; add(cap, windmill);
+  box(1.4, 2.4, .2, mat.door, 0, 3.6, 3.0, windmill);
+}
+const blades = new THREE.Group(); blades.position.set(-17, 12.4, -33.6); scene.add(blades);
+for (let k = 0; k < 4; k++) { const arm = new THREE.Group(); arm.rotation.z = k * Math.PI / 2; blades.add(arm); box(.35, 7.5, .2, mat.beam, 0, 3.8, 0, arm); box(1.5, 5.6, .08, M('#f3efe4'), .9, 4.4, 0, arm); }
+box(.8, .8, .8, mat.beam, 0, 0, 0, blades);
+// a hill covered in blue flowers
+{
+  const fh = new THREE.Mesh(new THREE.SphereGeometry(22, 24, 12), M('#5aa836')); fh.scale.y = .35; fh.position.set(30, -2, -50); scene.add(fh);
+  const n = 1800, im = new THREE.InstancedMesh(new THREE.BoxGeometry(.5, .35, .5), M('#ffffff'), n), r = rng(88), m4 = new THREE.Matrix4(), cl = new THREE.Color();
+  for (let i = 0; i < n; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 21, x = 30 + Math.cos(a) * d, z = -50 + Math.sin(a) * d, y = -2 + .35 * Math.sqrt(Math.max(0, 484 - d * d)) + .2;
+    m4.compose(V3(x, y, z), new THREE.Quaternion(), V3(1, 1, 1)); im.setMatrixAt(i, m4); im.setColorAt(i, cl.set(r() < .8 ? ['#3f7fe0', '#5b93ff', '#2f63c8'][Math.floor(r() * 3)] : '#ffe066')); }
+  scene.add(im);
+}
+// town square around the tower: paving ring + a stone well
+{
+  const sq = new THREE.Mesh(new THREE.CircleGeometry(9, 32), mat.path); sq.rotation.x = -Math.PI / 2; sq.position.set(0, .08, -30); add(sq, scene, false);
+  const W0 = V3(-5.5, 0, -26);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 1.1, 12, 1, true), mat.stone); ring.position.set(W0.x, .55, W0.z); add(ring);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1.3, 16), M('#2a4a7a')); water.rotation.x = -Math.PI / 2; water.position.set(W0.x, .9, W0.z); scene.add(water);
+  for (const dx of [-1.3, 1.3]) box(.2, 2.4, .2, mat.beam, W0.x + dx, 1.9, W0.z);
+  const wr = new THREE.Mesh(new THREE.ConeGeometry(2.0, 1.1, 4), mat.roof2); wr.rotation.y = Math.PI / 4; wr.position.set(W0.x, 3.5, W0.z); add(wr);
+  box(.12, .7, .12, mat.dark, W0.x, 2.3, W0.z); rbox(.4, .4, .4, .05, mat.beam, W0.x, 1.8, W0.z);
+}
+// yard props: barrels, crates, benches, mailboxes, extra (unlit) lamp posts
+const barrelM = M('#8a5a32'), hoopM = M('#3a3a42');
+function barrel(x, z) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .95, 12), barrelM); b.position.set(x, .48, z); add(b); for (const y of [.2, .76]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(.44, .44, .07, 12), hoopM); h.position.set(x, y, z); scene.add(h); } }
+for (const [x, z] of [[-4.2, 4.6], [4.2, 11.2], [-4.2, -14.5], [4.3, -5.2], [-4.2, -24]]) barrel(x, z);
+for (const [x, z, r] of [[4.2, 5.0, .3], [-4.25, -8.6, -.2], [4.2, -15.2, .1]]) { rbox(.8, .8, .8, .04, mat.shelf, x, .4, z).rotation.y = r; rbox(.6, .6, .6, .04, mat.shelf, x + .1, 1.1, z + .1).rotation.y = r + .4; }
+function bench(x, z, ry) { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); box(1.8, .12, .5, mat.fence, 0, .55, 0, g); box(1.8, .5, .1, mat.fence, 0, .9, -.22, g); for (const dx of [-.75, .75]) box(.12, .55, .45, mat.dark, dx, .27, 0, g); }
+bench(-3.0, 13.5, Math.PI / 2); bench(3.0, -11.5, -Math.PI / 2); bench(-3.0, -18.5, Math.PI / 2);
+for (const [x, z] of [[-4.0, 9.6], [4.0, 9.6], [-4.0, -.4]]) { box(.12, 1.2, .12, mat.beam, x, .6, z); rbox(.5, .42, .7, .08, M('#c84a4a'), x, 1.35, z); }
+for (const z of [12, -16]) { rbox(.2, 4.2, .2, .05, mat.dark, 2.9, 2.1, z); box(.5, .4, .5, M('#e8e2c8'), 2.9, 4.3, z); }
+// chimney smoke (day and dusk)
+const SMOKE = [];
+for (const h of [H1, H2, H3]) { const p = h.g.localToWorld(V3(1.7, 6.5, -1)); for (let k = 0; k < 6; k++) { const m = new THREE.Mesh(new RoundedBoxGeometry(.6, .6, .6, 2, .2), new THREE.MeshStandardMaterial({ color: '#f2f2f2', transparent: true, opacity: .7, roughness: 1 })); scene.add(m); SMOKE.push({ m, p, k }); } }
+// birds circling over the town
+const BIRDS = [];
+for (let i = 0; i < 7; i++) { const g = new THREE.Group(); scene.add(g); const wm = M('#2a2a33'); const wl = new THREE.Group(), wr2 = new THREE.Group(); g.add(wl, wr2); box(.9, .08, .35, wm, -.45, 0, 0, wl); box(.9, .08, .35, wm, .45, 0, 0, wr2); box(.3, .25, .6, wm, 0, 0, 0, g); BIRDS.push({ g, wl, wr: wr2, i }); }
+// fireflies at night
+const FIRE = new THREE.InstancedMesh(new THREE.BoxGeometry(.12, .12, .12), new THREE.MeshStandardMaterial({ color: '#fff3a0', emissive: new THREE.Color('#ffe066'), emissiveIntensity: 3 }), 70); scene.add(FIRE);
+const FIRE_P = (() => { const r = rng(55); return Array.from({ length: 70 }, () => [(r() - .5) * 14, .4 + r() * 2.2, -14 + r() * 26, r() * 6]); })();
+function animateWorld(t, tod) {
+  blades.rotation.z = -t * .9;
+  const day = tod !== 'night', m4 = new THREE.Matrix4();
+  for (const { m, p, k } of SMOKE) { const u = ((t * .35 + k / 6) % 1); m.visible = day; m.position.set(p.x + u * 1.6 + Math.sin(t + k) * .2, p.y + u * 5, p.z + u * .6); m.scale.setScalar(.6 + u * 1.6); m.material.opacity = .55 * (1 - u); }
+  for (const b of BIRDS) { b.g.visible = day; const a = t * .35 + b.i * .9, r = 18 + (b.i % 3) * 5; b.g.position.set(Math.cos(a) * r, 24 + (b.i % 4) * 2 + Math.sin(t * 2 + b.i), -14 + Math.sin(a) * r); b.g.rotation.y = -a; const f = Math.sin(t * 12 + b.i) * .6; b.wl.rotation.z = f; b.wr.rotation.z = -f; }
+  FIRE.visible = !day;
+  if (!day) FIRE_P.forEach(([x, y, z, ph], i) => { m4.makeTranslation(x + Math.sin(t * .7 + ph) * .8, y + Math.sin(t * 1.3 + ph) * .3, z + Math.cos(t * .6 + ph) * .8); const s = .6 + .4 * Math.sin(t * 5 + ph); m4.scale(V3(s, s, s)); FIRE.setMatrixAt(i, m4); });
+  FIRE.instanceMatrix.needsUpdate = true;
+}
+
 // ---------- cast ----------
 const kid = makeChar({ shirt: '#2fb3a6', pants: '#3d4566', hair: '#7a4a24', faces: ['worried', 'shock', 'shout', 'neutral', 'smile'] });
 const brother = makeChar({ shirt: '#f08a24', pants: '#2f4f8f', hair: '#c47a2c', faces: ['neutral', 'scared', 'shock', 'cry'] });
@@ -350,6 +409,25 @@ box(.1, .26, .22, M('#8b8f98', { metalness: .6, roughness: .4 }), WS.x - 3.68, 1
 const hemi = new THREE.HemisphereLight('#e4e8ff', '#7fae58', 1.8); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffe2c4', 1.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 }); sun.shadow.bias = -.0004; scene.add(sun, sun.target);
+
+{
+  const bx = WS.x + 2.9, bz = WS.z - 3.7;
+  rbox(2.3, .5, 1.5, .08, mat.shelf, bx, .35, bz); rbox(2.1, .25, 1.35, .1, M('#f4f1ea'), bx, .7, bz); rbox(1.5, .22, 1.38, .1, M('#5b93db'), bx + .3, .86, bz);
+  rbox(.5, .22, .9, .1, M('#ffffff'), bx - .75, .9, bz); rbox(.16, 1.3, 1.5, .05, mat.shelf, bx - 1.12, .9, bz);
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.4), M('#ffffff', { map: canvasTex(64, 48, (x, w, h) => { x.fillStyle = '#c25a5a'; x.fillRect(0, 0, w, h); x.fillStyle = '#f0d9a0'; x.fillRect(4, 4, w - 8, h - 8); x.fillStyle = '#c25a5a'; x.fillRect(9, 9, w - 18, h - 18); x.fillStyle = '#5b93db'; for (let i = 0; i < 4; i++) x.fillRect(16 + i * 9, 18, 5, 12); }) }));
+  rug.rotation.x = -Math.PI / 2; rug.position.set(WS.x + .3, .05, WS.z - 1.7); add(rug, scene, false);
+  rbox(.5, 3.1, 1.7, .04, mat.shelf, WS.x - 3.6, 1.55, WS.z - 3.5);
+  const br = rng(19); for (const sy of [.6, 1.4, 2.2]) { box(.45, .08, 1.6, mat.beam, WS.x - 3.5, sy - .25, WS.z - 3.5); for (let k = 0; k < 7; k++) { const hgt = .45 + br() * .2; box(.32, hgt, .18, M(['#c84a4a', '#3a7bd5', '#e9bb34', '#4fae5a', '#8f72c9'][k % 5]), WS.x - 3.45, sy - .2 + hgt / 2, WS.z - 4.15 + k * .21); } }
+  const clk = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), M('#ffffff', { map: clockTex })); clk.position.set(WS.x + .9, 5.0, WS.z - 4.43); scene.add(clk);
+  const drawing = canvasTex(128, 96, (x, w, h) => { x.fillStyle = '#fffdf4'; x.fillRect(0, 0, w, h); x.lineWidth = 3; x.lineCap = 'round';
+    const fig = (cx, s, col) => { x.strokeStyle = col; x.beginPath(); x.arc(cx, 40 - 12 * s, 6 * s, 0, 7); x.moveTo(cx, 46 - 12 * s); x.lineTo(cx, 66); x.moveTo(cx - 8 * s, 52); x.lineTo(cx + 8 * s, 52); x.moveTo(cx, 66); x.lineTo(cx - 6 * s, 80); x.moveTo(cx, 66); x.lineTo(cx + 6 * s, 80); x.stroke(); };
+    fig(30, 1.2, '#c25a8e'); fig(58, 1, '#2fb3a6'); fig(80, .8, '#f08a24'); x.strokeStyle = '#3a7bd5'; x.strokeRect(96, 44, 24, 36); x.beginPath(); x.moveTo(93, 44); x.lineTo(108, 28); x.lineTo(123, 44); x.stroke(); x.fillStyle = '#ffd23f'; x.beginPath(); x.arc(112, 14, 8, 0, 7); x.fill(); });
+  box(1.5, 1.1, .04, mat.frame, WS.x + 2.9, 3.4, WS.z - 4.42); const pic = new THREE.Mesh(new THREE.PlaneGeometry(1.36, .98), M('#ffffff', { map: drawing })); pic.position.set(WS.x + 2.9, 3.4, WS.z - 4.39); scene.add(pic);
+  for (const sx of [-1, 1]) rbox(.55, 3.4, .14, .06, M('#d2524f'), WS.x + sx * 1.75, 3.3, WS.z + 1.18);
+  box(.8, .12, .14, mat.beam, WS.x, 4.95, WS.z + 1.2); box(3.9, .1, .1, mat.dark, WS.x, 4.95, WS.z + 1.12);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(.32, .25, .55, 10), M('#c26b3a')); pot.position.set(WS.x - 2.2, .28, WS.z + .5); add(pot);
+  for (let k = 0; k < 6; k++) { const lf = rbox(.16, .9, .3, .06, leafMats[k % 4], WS.x - 2.2, .9, WS.z + .5); lf.rotation.set((k % 2 ? .4 : -.4), k * 1.05, 0); }
+}
 const roomLight = new THREE.PointLight('#ffb862', 0, 12, 1.5); roomLight.position.set(WS.x - 2.6, 2.6, WS.z - 2.2); scene.add(roomLight);
 const moonFill = new THREE.SpotLight('#cfd8e6', 0, 30, .55, .7, 1); moonFill.position.set(WS.x + 1.5, 5.5, WS.z + 9); moonFill.target.position.set(WS.x, 2.5, WS.z); scene.add(moonFill, moonFill.target);
 const bellLight = new THREE.SpotLight('#c4d2ff', 0, 30, .35, .5, 1); bellLight.position.set(-3, 13.2, -22); bellLight.target.position.set(0, 14.2, -32); scene.add(bellLight, bellLight.target);
@@ -383,8 +461,8 @@ function bellAngle(t) {
 const V = (x, y, z) => V3(x, y, z);
 const L = LAMP.clone().add(V(-1.8, 0, .3));   // brother's spot under the old lamp
 const hide = () => { for (const c of CAST) c.g.visible = false; lantern.visible = false; lanternLight.intensity = 0; key.intensity = 0; };
-function place(c, p, ry = 0) { c.g.visible = true; c.g.position.copy(p); c.g.rotation.set(0, ry, 0); pose(c, 0, 0); c.headG.rotation.set(0, 0, 0); c.armL.rotation.set(0, 0, 0); c.armR.rotation.set(0, 0, 0); }
-function run(c, ph, amp = .85) { pose(c, ph, amp); c.g.position.y = Math.abs(Math.sin(ph)) * .1; }
+function place(c, p, ry = 0) { c.g.visible = true; c._run = false; c._still = false; c.g.position.copy(p); c.g.rotation.set(0, ry, 0); pose(c, 0, 0); c.headG.rotation.set(0, 0, 0); c.armL.rotation.set(0, 0, 0); c.armR.rotation.set(0, 0, 0); }
+function run(c, ph, amp = .85) { pose(c, ph, amp); c.g.position.y += Math.abs(Math.sin(ph)) * .12; c.g.rotation.x = .2; c.headG.rotation.x = -.15; c._run = true; }
 function holdLantern(c, swing = 0) {
   c.armR.rotation.x = -.55 + swing; c.g.updateMatrixWorld(true);
   lantern.visible = true; lantern.position.copy(c.armR.localToWorld(V(0, -1.35, .1))); lantern.rotation.set(swing * .4, 0, 0);
@@ -420,7 +498,8 @@ const SH = [
   [5.04, 'dusk', [V(2.2, 2.9, 14.6), V(-4.5, 1.6, 8.4)], [V(1.5, 2.6, 13.4), V(-4.5, 1.6, 8.4)], t => villagersRun(t)],                     // a door slams
   [6.64, 'dusk', [V(.3, 1.1, 15), V(0, 3.2, -20)], [V(.3, 1.3, 11), V(0, 3.6, -20)], () => {}],                                           // empty street: nobody knows why
   [8.24, 'dusk', [V(WS.x + 5.6, 3.4, WS.z + .4), V(WS.x - .9, 2.3, WS.z - 2.8)], [V(WS.x + 4.9, 3.2, WS.z + .2), V(WS.x - .9, 2.4, WS.z - 2.8)], t => { // we just do
-    place(kid, V(WS.x - .3, 0, WS.z - 2.4), .95); kid.setFace('neutral'); kid.headG.rotation.y = -.15 + Math.sin(t * 1.2) * .05; }],
+    place(kid, V(WS.x - .3, 0, WS.z - 2.4), .95); kid.setFace('neutral'); kid.headG.rotation.y = -.15 + Math.sin(t * 1.2) * .05;
+    const sh = Math.sin(clamp((t - 7.1) / .7) * Math.PI); kid.armL.rotation.set(-.3 * sh, 0, -.75 * sh); kid.armR.rotation.set(-.3 * sh, 0, .75 * sh); kid.g.position.y += .06 * sh; kid.headG.rotation.z = .18 * sh; }],   // shrug
   [9.44, 'night', [V(6, 70, 46), V(0, 0, -12)], [V(4, 58, 34), V(0, 2, -14)], () => {}],                                                // night aerial: but tonight
   [11.12, 'night', [V(-1.8, 13.1, -23.6), V(0, 14.6, -32)], [V(-1.1, 13.5, -25.8), V(0, 14.6, -32)], () => {}],                          // it rang twice
   [12.16, 'night', [V(WS.x - .35, 2.75, WS.z + 3.9), V(WS.x, 2.62, WS.z - .7)], [V(WS.x - .2, 2.72, WS.z + 3.0), V(WS.x, 2.62, WS.z - .7)], (t, u, t0) => { // shocked at the window
@@ -430,40 +509,40 @@ const SH = [
   [15.20, 'night', [V(WS.x + 4.6, 2.9, WS.z - 4.0), V(WS.x + 1.0, 2.0, WS.z - 2.2)], [V(WS.x + 4.1, 2.8, WS.z - 3.7), V(WS.x + 1.0, 2.0, WS.z - 2.2)], t => { // grabs the lantern
     place(kid, V(WS.x + .5, 0, WS.z - 2.4), 1.25); kid.setFace('worried');
     if (t < 14.45) { lantern.visible = true; lantern.position.set(STOOL.x, 1.62, STOOL.z); lanternLight.intensity = 6; kid.armR.rotation.x = -1.1 * clamp((t - 13.92) / .5); }
-    else holdLantern(kid, -.5 * (1 - clamp((t - 14.45) / .4))); }],
+    else { holdLantern(kid, -.5 * (1 - clamp((t - 14.45) / .4)) - .9 * Math.sin(clamp((t - 14.6) / .6) * Math.PI)); kid.headG.rotation.x = .1; } }],   // lifts it up to look
   [16.72, 'night', [V(.4, 2.5, 12.5), V(.2, 1.5, 4)], [V(.4, 2.3, 13.5), V(.2, 1.5, 6)], (t, u) => {                                   // runs into the street
     place(kid, V(.2, 0, 3 + u * 5), 0); kid.setFace('worried'); run(kid, t * 14, .8); holdLantern(kid, Math.sin(t * 14) * .25); }],
   [18.48, 'night', [V(-2.6, 2.4, -7.4), V(-3.7, 1.9, -1.9)], [V(-2.8, 2.3, -6.6), V(-3.7, 1.9, -1.9)], t => {                                  // every door was locked
     place(kid, V(-2.9, 0, -1.7), -Math.PI / 2 - .25); kid.setFace('worried'); keyOn(V(-1.5, 4, -6), V(-3.3, 2, -1.8), 14);
     const knock = [17.0, 17.3, 17.6, 18.0].some(k => t > k && t < k + .12);
-    kid.armL.rotation.x = knock ? -1.75 : -1.45; holdLantern(kid);
+    kid.armL.rotation.x = knock ? -1.75 : -1.45; holdLantern(kid); if (t > 18.05) { kid.armL.rotation.x = -.2; kid.headG.rotation.y = -1.0 * outC(clamp((t - 18.05) / .25)); }   // glances back
     H3.pivot.rotation.y = knock ? .02 : 0; }],
   [20.48, 'night', [V(.5, 5.0, 17), V(0, 1.6, -8)], [V(.4, 4.4, 14), V(0, 1.6, -8)], (t, u) => {                                    // every window was dark
-    place(kid, V(.3, 0, 4 - u * 3), Math.PI); kid.setFace('worried'); run(kid, t * 9, .5); holdLantern(kid, Math.sin(t * 9) * .15); }],
+    place(kid, V(.3, 0, 4 - u * 3), Math.PI); kid.setFace('worried'); run(kid, t * 9, .5); kid.g.rotation.x = .05; holdLantern(kid, Math.sin(t * 9) * .15); kid.headG.rotation.y = Math.sin(t * 2.2) * .7; }],   // looking at the dark houses
   [22.00, 'night', [V(1.9, 3.1, 7.4), V(.9, 1.6, -5)], [V(1.8, 2.9, 6.4), V(.9, 1.6, -5)], () => {                                     // then I saw him
     place(kid, V(-.7, 0, 3.0), Math.PI + .15); holdLantern(kid); place(brother, L, Math.PI); brother.setFace('neutral'); }],
   [23.44, 'night', [V(2.0, 1.5, -12.2), V(L.x, 1.6, L.z)], [V(1.9, 1.5, -11.2), V(L.x, 1.7, L.z)], () => {                             // under the old lamp
-    keyOn(V(L.x + 1.5, 3, L.z - 4), V(L.x, 1.6, L.z), 16, '#cfd8ff'); place(brother, L, Math.PI); brother.setFace('neutral'); brother.headG.rotation.x = -.35; }],
+    keyOn(V(L.x + 1.5, 3, L.z - 4), V(L.x, 1.6, L.z), 16, '#cfd8ff'); place(brother, L, Math.PI); brother.setFace('neutral'); brother.headG.rotation.x = -.35; brother._still = true; }],
   [25.20, 'night', [V(L.x + .6, 1.3, L.z + 2.2), V(0, 13.5, -32)], [V(L.x + .5, 1.2, L.z + 1.6), V(0, 14.2, -32)], () => {             // staring at the bell tower
-    place(brother, L, Math.PI); brother.headG.rotation.x = -.35; }],
+    place(brother, L, Math.PI); brother.headG.rotation.x = -.35; brother._still = true; }],
   [26.32, 'night', [V(.65, 2.7, -1.6), V(.3, 2.5, 2.6)], [V(.6, 2.65, -1.0), V(.3, 2.5, 2.6)], () => {                                   // THEO!
-    place(kid, V(.3, 0, 2.6), Math.PI); kid.setFace('shout'); kid.armL.rotation.x = -.3; holdLantern(kid, -.9); }],
+    place(kid, V(.3, 0, 2.6), Math.PI); kid.setFace('shout'); kid.g.rotation.x = .16; kid.armL.rotation.set(-2.05, 0, .95); holdLantern(kid, -.9); }],   // hand cupped to his mouth
   [27.68, 'night', [V(2.4, 2.9, .9), V(L.x, 1.3, L.z)], [V(2.2, 2.7, -.4), V(L.x, 1.3, L.z)], () => {                              // he didn't move
-    place(brother, L, Math.PI); brother.headG.rotation.x = -.35; }],
+    place(brother, L, Math.PI); brother.headG.rotation.x = -.35; brother._still = true; }],
   [29.52, 'night', [V(2.3, 1.6, -12.6), V(L.x, 2.0, L.z)], [V(2.2, 1.6, -11.8), V(L.x, 2.1, L.z)], t => {                             // he just pointed up
     keyOn(V(L.x + 1.5, 3, L.z - 4), V(L.x, 1.8, L.z), 16, '#cfd8ff'); place(brother, L, Math.PI); brother.setFace('neutral'); brother.headG.rotation.x = -.4;
-    brother.armR.rotation.x = -2.9 * outC(clamp((t - 28.0) / .35)); }],
+    brother.armR.rotation.x = -2.9 * outC(clamp((t - 28.0) / .35)); brother.g.rotation.x = -.08 * clamp((t - 28.0) / .35); brother._still = true; }],
   [31.28, 'night', [V(-1.8, 13.1, -23.6), V(0, 14.6, -32)], [V(-1.2, 13.4, -25.2), V(0, 14.6, -32)], () => {}],                        // the bell was swinging
   [33.76, 'night', [V(3, 9, -11), V(0, 14.8, -32)], [V(2.4, 10.2, -15.5), V(0, 14.8, -32)], () => {}],                                 // nobody in the tower
   [35.04, 'night', [V(.2, 2.4, -10.6), V(.5, 1.4, -5.3)], [V(.25, 2.3, -9.8), V(.5, 1.4, -5.3)], t => {                                  // grabbed his hand
     keyOn(V(.5, 3.5, -9), V(.4, 1.8, -5.3), 16, '#cfd8ff'); place(kid, V(-.2, 0, -5.1), Math.PI / 2 + .4); kid.setFace('worried'); holdLantern(kid);
-    kid.armL.rotation.x = -1.2 * outC(clamp((t - 33.9) / .3));
-    place(brother, L, -Math.PI / 2 - .2); brother.setFace('scared'); brother.armR.rotation.x = -1.0 * outC(clamp((t - 34.1) / .3)); }],
+    kid.armL.rotation.x = -1.2 * outC(clamp((t - 33.9) / .3)); kid.g.rotation.x = -.14 * clamp((t - 34.2) / .3);   // pulls
+    place(brother, L, -Math.PI / 2 - .2); brother.setFace('scared'); brother.armR.rotation.x = -1.0 * outC(clamp((t - 34.1) / .3)); brother.g.rotation.z = .12 * Math.sin(clamp((t - 34.2) / .4) * Math.PI); }],
   [37.12, 'night', [V(.4, 2.8, 4.8), V(.4, 1.2, -3)], [V(.4, 2.8, 8.2), V(.4, 1.2, .4)], (t, u) => {                                    // ran home
     const z = -4 + u * 7; place(kid, V(-.3, 0, z), 0); kid.setFace('worried'); run(kid, t * 15); holdLantern(kid, Math.sin(t * 15) * .25);
-    kid.armL.rotation.set(-.3, 0, .5); place(brother, V(.9, 0, z - .2), 0); brother.setFace('scared'); run(brother, t * 15 + 1); brother.armR.rotation.set(-.3, 0, -.5); }],
+    kid.armL.rotation.set(-.3, 0, .5); place(brother, V(.9, 0, z - .2), 0); brother.setFace('cry'); run(brother, t * 15 + 1); brother.armR.rotation.set(-.3, 0, -.5); kid.armL.rotation.set(-.3, 0, .5); }],
   [38.56, 'night', [V(-4.5, 4.6, 19.5), V(3.6, 1.6, 8)], [V(-4.0, 4.4, 18.6), V(3.6, 1.6, 8)], t => {                                     // mom pulls us inside
-    keyOn(V(0, 4, 10), V(3.6, 2, 8), 22, '#ffd2a0'); place(mom, HOME.step.clone().add(V(-.3, 0, 0)), -Math.PI / 2); mom.setFace('worried'); mom.armR.rotation.x = -1.3 + Math.sin(t * 8) * .25;
+    keyOn(V(0, 4, 10), V(3.6, 2, 8), 22, '#ffd2a0'); place(mom, HOME.step.clone().add(V(-.3, 0, 0)), -Math.PI / 2); mom.setFace('worried'); mom.armR.rotation.set(-1.8 + Math.sin(t * 9) * .45, 0, .2); mom.g.rotation.x = .14;   // waving them in
     const k = clamp((t - 37.2) / 1.0);
     if (k < 1) { const p = V(.6, 0, 9.2).lerp(HOME.door, k); place(kid, p, Math.PI / 2 - .2); run(kid, t * 15); holdLantern(kid, Math.sin(t * 15) * .2); kid.setFace('worried');
       place(brother, p.clone().add(V(-.5, 0, -.9)), Math.PI / 2 - .3); run(brother, t * 15 + 1); brother.setFace('scared'); }
@@ -471,20 +550,26 @@ const SH = [
   [40.08, 'night', [V(WS.x - 2.4, 2.3, roomDoorZ + 1.5), V(WS.x - 3.7, 1.75, roomDoorZ + .55)], [V(WS.x - 2.7, 2.1, roomDoorZ + 1.2), V(WS.x - 3.7, 1.75, roomDoorZ + .55)], t => { // locked the door
     bolt.position.z = roomDoorZ + .55 + .42 * io(clamp((t - 38.95) / .18)); }],
   [42.32, 'night', [V(WS.x + 3.6, 3.1, WS.z + 1.2), V(momRoom.x, 2.8, momRoom.z)], [V(WS.x + 3.2, 3.0, WS.z + .8), V(momRoom.x, 2.8, momRoom.z)], t => { // "you heard it twice?"
-    place(mom, momRoom, .9); mom.setFace('worried'); mom.headG.rotation.x = .12; mom.km.color.set(mom.skin); }],
+    place(mom, momRoom, .9); mom.km.color.set(mom.skin); mom.g.rotation.x = .1; mom.headG.rotation.x = .12;
+    const talking = t > 40.05 && t < 41.0 && Math.floor(t * 9) % 2 === 0; mom.setFace(talking ? 'talk' : 'worried');
+    mom.armL.rotation.set(-.75, 0, .5); mom.armR.rotation.set(-.75, 0, -.5); }],   // hands clasped, whispering
   [43.52, 'night', [V(WS.x + 1.6, 2.7, WS.z + 1.1), V(kidRoom.x, 2.4, kidRoom.z)], [V(WS.x + 1.3, 2.65, WS.z + .8), V(kidRoom.x, 2.4, kidRoom.z)], t => { // I nodded
-    place(kid, kidRoom, .7); kid.setFace('worried'); kid.headG.rotation.x = Math.max(0, Math.sin((t - 42.5) * 9)) * .3 * clamp((43.3 - t) / .3); }],
+    place(kid, kidRoom, .7); kid.setFace('worried'); kid.headG.rotation.x = Math.max(0, Math.sin((t - 42.45) * 10)) * .42 * clamp((43.35 - t) / .3); kid.g.position.y -= .03; }],   // two firm nods
   [44.96, 'night', [V(WS.x + 3.0, 3.0, WS.z + .7), V(momRoom.x, 2.9, momRoom.z)], [V(WS.x + 2.5, 2.95, WS.z + .2), V(momRoom.x, 2.9, momRoom.z)], t => { // she went pale
     place(mom, momRoom, .9); const p = clamp((t - 43.7) / .5); mom.setFace(p > .5 ? 'pale' : 'worried');
-    mom.km.color.set(mom.skin).lerp(new THREE.Color('#f7f5f1'), p); }],
+    mom.km.color.set(mom.skin).lerp(new THREE.Color('#f7f5f1'), p);
+    const h = outC(clamp((t - 43.9) / .3)); mom.armL.rotation.set(-2.2 * h, 0, .85 * h); mom.armR.rotation.set(-2.2 * h, 0, -.85 * h); mom.g.position.z -= .25 * h; mom.g.rotation.x = -.08 * h; }],   // hands to her mouth, steps back
   [47.20, 'night', [V(.6, 1.4, -4), V(0, 13, -32)], [V(.5, 1.6, -8), V(0, 13.5, -32)], () => {}],                                      // the last time it rang twice
-  [49.92, 'dusk', [V(.5, 3.0, 14), V(0, 4, -20)], [V(.4, 2.6, 11), V(0, 5, -20)], () => {                                               // a hundred years ago (sepia)
-    for (const v of villagers) { place(v.c, v.stand, Math.PI); v.c.setFace('neutral'); v.c.headG.rotation.x = -.3; v.c.g.scale.setScalar(.85); } }],
+  [49.92, 'dusk', [V(.5, 3.0, 14), V(0, 4, -20)], [V(.4, 2.6, 11), V(0, 5, -20)], t => {                                               // a hundred years ago (sepia)
+    for (const v of villagers) { place(v.c, v.stand, Math.PI); v.c.setFace('neutral'); v.c.headG.rotation.x = -.3; v.c.g.scale.setScalar(.85); }
+    villagers[1].c.armR.rotation.x = -2.7 * outC(clamp((t - 47.7) / .4)); villagers[0].c.armL.rotation.set(-.8, 0, .5); }],   // one points up at the bell
   [51.44, 'day', [V(4, 72, 44), V(0, 0, -12)], [V(3, 60, 33), V(0, 2, -14)], () => {}],                                                // the next morning
   [54.60, 'day', [V(1.6, 13.0, -22.5), V(0, 14.3, -32)], [V(.9, 13.4, -25.2), V(0, 14.3, -32)], () => {}],                             // rang three times
   [57.60, 'day', [V(WS.x - .2, 2.9, WS.z + 6.4), V(WS.x, 2.5, WS.z - 1.0)], [V(WS.x - .1, 2.85, WS.z + 5.4), V(WS.x, 2.5, WS.z - 1.0)], t => { // the family at the window
     place(kid, V(WS.x - .75, 0, WS.z - .9), 0); kid.setFace('shock'); place(brother, V(WS.x + .55, 0, WS.z - .6), 0); brother.setFace('shock');
-    place(mom, V(WS.x + .1, 0, WS.z - 1.9), 0); mom.setFace('shock'); mom.km.color.set(mom.skin); }],
+    place(mom, V(WS.x + .1, 0, WS.z - 1.9), 0); mom.setFace('shock'); mom.km.color.set(mom.skin);
+    for (const c of [kid, brother]) { c.armL.rotation.x = -1.25; c.armR.rotation.x = -1.25; c.g.position.y += Math.abs(Math.sin(t * 22)) * .02; }   // hands on the sill, trembling
+    mom.armL.rotation.set(-1.0, 0, -.35); }],
   [60.00, 'day', [V(.4, 1.2, -6), V(0, 14, -32)], [V(.3, 1.4, -10), V(0, 14.5, -32)], () => {}],                                       // last look at the tower
 ];
 let _t0 = 0; const SHOTS = SH.map(([t1, tod, from, to, act]) => { const s = { t0: _t0, t1, tod, from, to, act }; _t0 = t1; return s; });
@@ -534,8 +619,20 @@ window.renderFrame = function (f) {
   camera.position.set(pos.x + jx, pos.y + jy, pos.z); camera.lookAt(look);
   setTime(sh.tod, look.z > 100 || pos.z > 100 ? WS.clone() : (sh.t0 >= 3 && sh.t0 < 5 ? V3(0, 0, 6) : look));
 
-  hide(); bellPivot.rotation.z = bellAngle(t); doorsAt(t); bolt.position.z = roomDoorZ + .55 + (t > 39.1 ? .42 : 0);
+  hide(); animateWorld(t, sh.tod); bellPivot.rotation.z = bellAngle(t); doorsAt(t); bolt.position.z = roomDoorZ + .55 + (t > 39.1 ? .42 : 0);
   sh.act(t, u, sh.t0);
+  for (const c of CAST) {
+    if (!c.g.visible) continue;
+    if (!c._run && !c._still) {
+      const s = c.seed;
+      c.g.position.y += Math.sin(t * 2.4 + s) * .02;
+      c.g.rotation.z = Math.sin(t * .9 + s) * .025;
+      c.headG.rotation.z += Math.sin(t * 1.1 + s) * .04; c.headG.rotation.y += Math.sin(t * .7 + s * 2) * .06;
+      c.armL.rotation.z += Math.sin(t * 2.4 + s) * .03; c.armR.rotation.z -= Math.sin(t * 2.4 + s) * .03;
+    }
+    const blinkable = !['shout', 'shock', 'pale', 'cry', 'talk'].includes(c.face);
+    c.showFace(blinkable && !c._still && ((t * .8 + c.seed) % 2.7) < .11 ? 'blink' : c.face);
+  }
 
   bloom.strength = sh.tod === 'night' ? .2 : 0;
   composer.render();
