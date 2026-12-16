@@ -9,7 +9,7 @@ import { N8AOPass } from './addons/N8AO.js';
 import { UnrealBloomPass } from './addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './addons/postprocessing/OutputPass.js';
 
-const W = 1080, H = 1920, FPS = 30, DUR = 11.0;
+const W = 1080, H = 1920, FPS = 30, DUR = 60.0;
 window.TOTAL_FRAMES = Math.round(DUR * FPS);
 
 // ---------- helpers ----------
@@ -104,6 +104,7 @@ function skyTex(stops, stars) {
 const SKY = {
   dusk: skyTex([[0, '#5f93e6'], [.5, '#8fb5ef'], [.82, '#c9c3e6'], [1, '#f4c6a6']]),
   night: skyTex([[0, '#02050d'], [.55, '#08121e'], [1, '#10222a']], true),
+  day: skyTex([[0, '#4f8de6'], [.55, '#86b4ef'], [1, '#cfe2f7']]),
 };
 
 // ---------- materials ----------
@@ -145,12 +146,12 @@ function house(x, z, face, wm, seed, withDoor = false) {
   box(.55, 1.4, .55, mat.stone, 1.7, 5.6, -1, g);
   for (const wx of [-1.9, 1.9]) { box(1.35, 1.35, .14, mat.frame, wx, 2.55, 3.03, g); windows.push(box(1.05, 1.05, .2, mat.win, wx, 2.55, 3.05, g)); box(1.05, .08, .22, mat.frame, wx, 2.55, 3.07, g); }
   box(1.85, 3.05, .12, mat.frame, 0, 1.52, 3.02, g);
-  box(1.6, 2.9, .06, M('#22160f'), 0, 1.45, 3.07, g);   // dark doorway
+  const dw = box(1.6, 2.9, .06, M('#22160f', { emissive: new THREE.Color('#ffb25c'), emissiveIntensity: 0 }), 0, 1.45, 3.07, g);   // dark doorway
   const pivot = new THREE.Group(); pivot.position.set(-.8, 0, 3.12); g.add(pivot);
   box(1.6, 2.9, .14, mat.door, .8, 1.45, 0, pivot); box(.12, .12, .1, M('#d9b45a'), 1.35, 1.4, .1, pivot);
   box(1.8, .25, .8, mat.stone, 0, .12, 3.4, g);       // doorstep
   g.updateMatrixWorld(true);
-  const info = { g, pivot, door: g.localToWorld(V3(0, 0, 3.7)), inside: g.localToWorld(V3(0, 0, 1.0)) };
+  const info = { g, pivot, dw, door: g.localToWorld(V3(0, 0, 3.7)), inside: g.localToWorld(V3(0, 0, 1.0)), step: g.localToWorld(V3(0, 0, 3.45)) };
   if (withDoor) doors.push(info);
   return info;
 }
@@ -166,8 +167,9 @@ function tree(x, z, s = 1) {
 [[-12, 14], [12, 15], [-5, 19], [5.5, 21], [-20, -11], [20, -26], [-12, -30], [12, -32], [-27, 8], [27, 11], [-31, -24], [29, -14], [-12, 1.5], [12.5, -7]].forEach(([x, z], i) => tree(x, z, i % 3 ? 1 : 1.25));
 // picket fences in front of the yards
 function fence(x, z0, z1, gap) {
-  for (let z = z0; z > z1; z -= .55) { if (gap && Math.abs(z - gap) < 1.1) continue; box(.16, 1.05, .12, mat.fence, x, .52, z); }
-  for (const y of [.35, .8]) for (let z = z0; z > z1; z -= 2.2) { if (gap && Math.abs(z - 1.1 - gap) < 1.6) continue; box(.08, .1, 2.2, mat.fence, x, y, z - 1.1); }
+  const gaps = [8, -2, -12, -22];
+  for (let z = z0; z > z1; z -= .55) { if (gaps.some(g => Math.abs(z - g) < 1.1)) continue; box(.16, 1.05, .12, mat.fence, x, .52, z); }
+  for (const y of [.35, .8]) for (let z = z0; z > z1; z -= 2.2) { if (gaps.some(g => Math.abs(z - 1.1 - g) < 1.6)) continue; box(.08, .1, 2.2, mat.fence, x, y, z - 1.1); }
 }
 fence(-3.6, 16, -26, 8); fence(3.6, 16, -26, 8);
 // forest-covered green hills on the horizon
@@ -229,7 +231,11 @@ function faceTex(kind, skin) {
   return canvasTex(256, 256, (x) => {
     x.fillStyle = skin; x.fillRect(0, 0, 256, 256); x.fillStyle = '#1d1713'; x.strokeStyle = '#1d1713'; x.lineCap = 'round';
     const eye = (cx, rx, ry) => { x.beginPath(); x.ellipse(cx, 132, rx, ry, 0, 0, 7); x.fill(); };
-    if (kind === 'shock') {
+    if (kind === 'pale') { x.fillStyle = '#f7f5f1'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#1d1713'; kind = 'shock'; }
+    if (kind === 'shout') {
+      x.lineWidth = 8; x.beginPath(); x.moveTo(78, 118); x.lineTo(112, 134); x.lineTo(78, 146); x.moveTo(178, 118); x.lineTo(144, 134); x.lineTo(178, 146); x.stroke();
+      x.beginPath(); x.ellipse(128, 196, 30, 34, 0, 0, 7); x.fill(); x.fillStyle = '#c24b4b'; x.beginPath(); x.ellipse(128, 212, 18, 12, 0, 0, 7); x.fill();
+    } else if (kind === 'shock') {
       for (const cx of [94, 162]) { x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, 128, 24, 0, 7); x.fill(); x.lineWidth = 6; x.stroke(); x.fillStyle = '#1d1713'; x.beginPath(); x.ellipse(cx, 130, 10, 13, 0, 0, 7); x.fill(); }
       x.beginPath(); x.ellipse(128, 196, 15, 19, 0, 0, 7); x.fill();
     } else {
@@ -245,7 +251,7 @@ function faceTex(kind, skin) {
     }
   });
 }
-function makeChar({ shirt, pants, skin = '#efdcc2', hair, faces = ['neutral'], tuft = true }) {
+function makeChar({ shirt, pants, skin = '#efdcc2', hair, faces = ['neutral'], tuft = true, longHair = false }) {
   const g = new THREE.Group(); scene.add(g);
   const sm = M(shirt), pm = M(pants), km = M(skin), hm = M(hair, { roughness: .7 });
   const limb = (w, h, d, m, px, py) => { const p = new THREE.Group(); p.position.set(px, py, 0); g.add(p); rbox(w, h, d, .1, m, 0, -h / 2, 0, p); return p; };
@@ -262,18 +268,10 @@ function makeChar({ shirt, pants, skin = '#efdcc2', hair, faces = ['neutral'], t
   rbox(.62, .34, .3, .08, hm, -.26, .86, .46, headG);            // chunky fringe, off to one side
   rbox(.3, .22, .26, .07, hm, .3, .92, .47, headG);
   if (tuft) rbox(.34, .3, .3, .08, hm, -.08, 1.42, .02, headG);
-  return { g, legL, legR, armL, armR, headG, setFace: f => { if (faceMat.map !== texs[f]) { faceMat.map = texs[f]; faceMat.needsUpdate = true; } } };
+  if (longHair) { rbox(1.26, 1.25, .34, .1, hm, 0, .42, -.47, headG); rbox(.22, 1.0, .9, .08, hm, -.6, .45, -.05, headG); rbox(.22, 1.0, .9, .08, hm, .6, .45, -.05, headG); }
+  return { g, legL, legR, armL, armR, headG, km, skin, setFace: f => { if (faceMat.map !== texs[f]) { faceMat.map = texs[f]; faceMat.needsUpdate = true; } } };
 }
 function pose(ch, ph, amp) { ch.legL.rotation.x = Math.sin(ph) * amp; ch.legR.rotation.x = -Math.sin(ph) * amp; ch.armL.rotation.x = -Math.sin(ph) * amp * .9; ch.armR.rotation.x = Math.sin(ph) * amp * .9; }
-
-const kid = makeChar({ shirt: '#2fb3a6', pants: '#3d4566', hair: '#7a4a24', faces: ['worried', 'shock'] });
-const brother = makeChar({ shirt: '#f08a24', pants: '#2f4f8f', hair: '#c47a2c', faces: ['neutral', 'scared'] });
-brother.g.scale.setScalar(.72);
-const villagers = [
-  { c: makeChar({ shirt: '#e9bb34', pants: '#6b4a2d', hair: '#3a2618', faces: ['scared'] }), from: V3(-.8, 0, 12.5), house: H1, start: 3.62, dur: 1.35 },
-  { c: makeChar({ shirt: '#8f72c9', pants: '#3b3f5c', hair: '#e0c587', faces: ['scared'] }), from: V3(1.1, 0, 11.6), house: H2, start: 3.7, dur: 1.25 },
-  { c: makeChar({ shirt: '#5b93db', pants: '#4a4a52', hair: '#8a8a8a', faces: ['scared'], tuft: false }), from: V3(.3, 0, 5.5), house: H3, start: 3.62, dur: 1.3 },
-];
 
 // interior set: a small room with a window, shelves of flower jars, warm lamp
 const WS = V3(0, 0, 130);
@@ -300,59 +298,211 @@ const WS = V3(0, 0, 130);
   // night view through the window: a couple of houses with lit windows
   house(WS.x - 5, WS.z + 22, Math.PI, mat.wallA, 1); house(WS.x + 7, WS.z + 28, Math.PI, mat.wallB, 0); tree(WS.x + 1, WS.z + 16, 1.2);
 }
-const roomLight = new THREE.PointLight('#ffb862', 0, 12, 1.5); roomLight.position.set(WS.x - 2.6, 2.6, WS.z - 2.2); scene.add(roomLight);
-kid.g.position.set(WS.x, 0, WS.z - .9);
+
+// ---------- cast ----------
+const kid = makeChar({ shirt: '#2fb3a6', pants: '#3d4566', hair: '#7a4a24', faces: ['worried', 'shock', 'shout', 'neutral'] });
+const brother = makeChar({ shirt: '#f08a24', pants: '#2f4f8f', hair: '#c47a2c', faces: ['neutral', 'scared', 'shock'] });
+brother.g.scale.setScalar(.72);
+const mom = makeChar({ shirt: '#c25a8e', pants: '#5a3d6b', hair: '#5a341c', faces: ['worried', 'pale', 'shock'], tuft: false, longHair: true });
+mom.g.scale.setScalar(1.12);
+const villagers = [
+  { c: makeChar({ shirt: '#e9bb34', pants: '#6b4a2d', hair: '#3a2618', faces: ['scared', 'neutral'] }), from: V3(-.8, 0, 12.5), house: H1, start: 3.12, dur: 1.35, stand: V3(-1.4, 0, -6) },
+  { c: makeChar({ shirt: '#8f72c9', pants: '#3b3f5c', hair: '#e0c587', faces: ['scared', 'neutral'] }), from: V3(1.1, 0, 11.6), house: H2, start: 3.2, dur: 1.25, stand: V3(1.3, 0, -8) },
+  { c: makeChar({ shirt: '#5b93db', pants: '#4a4a52', hair: '#8a8a8a', faces: ['scared', 'neutral'], tuft: false }), from: V3(.3, 0, 5.5), house: H3, start: 3.12, dur: 1.3, stand: V3(.1, 0, -10.5) },
+];
+const CAST = [kid, brother, mom, ...villagers.map(v => v.c)];
+
+// lantern: a little iron frame with a glowing core and its own warm light
+const lantern = new THREE.Group(); scene.add(lantern);
+{
+  const iron = M('#2b2a30'); box(.42, .08, .42, iron, 0, .3, 0, lantern); box(.42, .08, .42, iron, 0, -.3, 0, lantern);
+  for (const [dx, dz] of [[-.18, -.18], [.18, -.18], [-.18, .18], [.18, .18]]) box(.05, .6, .05, iron, dx, 0, dz, lantern);
+  box(.06, .3, .06, iron, 0, .5, 0, lantern);
+  box(.28, .44, .28, M('#ffe2a0', { emissive: new THREE.Color('#ffb347'), emissiveIntensity: 2.6 }), 0, 0, 0, lantern);
+}
+const lanternLight = new THREE.PointLight('#ffb862', 0, 9, 1.6); lantern.add(lanternLight); lanternLight.position.y = .1;
+
+// home: house H2 is where mom waits in the glowing doorway
+const HOME = H2;
+// interior additions: a door with a bolt on the left wall of the room
+const roomDoorZ = WS.z - .6;
+box(.12, 3.0, 1.7, mat.frame, WS.x - 3.82, 1.5, roomDoorZ);
+box(.12, 2.8, 1.5, mat.door, WS.x - 3.76, 1.45, roomDoorZ);
+const boltPlate = box(.1, .26, .5, M('#8b8f98', { metalness: .6, roughness: .4 }), WS.x - 3.68, 1.75, roomDoorZ + .45);
+const bolt = box(.12, .12, .5, M('#c9ccd4', { metalness: .7, roughness: .3 }), WS.x - 3.64, 1.75, roomDoorZ + .55);
+box(.1, .26, .22, M('#8b8f98', { metalness: .6, roughness: .4 }), WS.x - 3.68, 1.75, roomDoorZ + 1.0);
 
 // ---------- lights ----------
 const hemi = new THREE.HemisphereLight('#e4e8ff', '#7fae58', 1.8); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffe2c4', 1.9); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 }); sun.shadow.bias = -.0004; sun.shadow.radius = 4; scene.add(sun, sun.target);
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 }); sun.shadow.bias = -.0004; scene.add(sun, sun.target);
+const roomLight = new THREE.PointLight('#ffb862', 0, 12, 1.5); roomLight.position.set(WS.x - 2.6, 2.6, WS.z - 2.2); scene.add(roomLight);
 const moonFill = new THREE.SpotLight('#cfd8e6', 0, 30, .55, .7, 1); moonFill.position.set(WS.x + 1.5, 5.5, WS.z + 9); moonFill.target.position.set(WS.x, 2.5, WS.z); scene.add(moonFill, moonFill.target);
 const bellLight = new THREE.SpotLight('#c4d2ff', 0, 30, .35, .5, 1); bellLight.position.set(-3, 13.2, -22); bellLight.target.position.set(0, 14.2, -32); scene.add(bellLight, bellLight.target);
+const key = new THREE.SpotLight('#ffd9b0', 0, 16, .5, .8, 1.2); scene.add(key, key.target);
+function keyOn(from, to, i = 18, col = '#ffd9b0') { key.position.copy(from); key.target.position.copy(to); key.intensity = i; key.color.set(col); }
+const STOOL = V3(WS.x + 1.7, 0, WS.z - 2.1);
+rbox(.9, .16, .9, .04, mat.shelf, STOOL.x, 1.15, STOOL.z); for (const [dx, dz] of [[-.32, -.32], [.32, -.32], [-.32, .32], [.32, .32]]) box(.1, 1.1, .1, mat.shelf, STOOL.x + dx, .55, STOOL.z + dz);
+const doorGlow = new THREE.SpotLight('#ffb25c', 0, 14, .7, .6, 1.2); scene.add(doorGlow, doorGlow.target);
+doorGlow.position.copy(HOME.inside).setY(2.6); doorGlow.target.position.copy(HOME.door).add(V3(-3, 0, 0));
 function setTime(tod, focus) {
-  const night = tod === 'night';
+  const night = tod === 'night', day = tod === 'day';
   scene.background = SKY[tod];
   scene.fog = new THREE.Fog(night ? '#0a1515' : '#b6cdf0', night ? 50 : 150, night ? 240 : 560);
-  hemi.color.set(night ? '#4d6f80' : '#ffffff'); hemi.groundColor.set(night ? '#0b160f' : '#7cb552'); hemi.intensity = night ? .55 : 1.45;
-  sun.color.set(night ? '#a8c6d8' : '#fff4e2'); sun.intensity = night ? .55 : 2.5;
-  sun.position.set(focus.x + (night ? -18 : 28), night ? 42 : 26, focus.z + 24); sun.target.position.copy(focus);
-  for (const w of windows) { w.material.emissiveIntensity = night ? 1.8 : 0; w.material.color.set(night ? '#ffd890' : '#a9c6e6'); }
+  hemi.color.set(night ? '#4d6f80' : '#ffffff'); hemi.groundColor.set(night ? '#0b160f' : '#7cb552'); hemi.intensity = night ? .55 : (day ? 1.55 : 1.45);
+  sun.color.set(night ? '#a8c6d8' : (day ? '#fffaf0' : '#fff4e2')); sun.intensity = night ? .55 : 2.5;
+  sun.position.set(focus.x + (night ? -18 : 28), night ? 42 : (day ? 34 : 26), focus.z + 24); sun.target.position.copy(focus);
+  for (const w of windows) { w.material.emissiveIntensity = 0; w.material.color.set(night ? '#1c2430' : '#a9c6e6'); }   // every window is dark
   mat.lampGlass.emissiveIntensity = night ? 2.4 : 0; lampLight.intensity = night ? 75 : 0;
-  roomLight.intensity = night ? 16 : 0; moonFill.intensity = night ? 24 : 0; bellLight.intensity = night ? 85 : 20; bellLight.color.set(night ? '#c4d2ff' : '#ffd9a8');
+  roomLight.intensity = night ? 16 : 0; moonFill.intensity = night ? 24 : 0;
+  bellLight.intensity = night ? 85 : 20; bellLight.color.set(night ? '#c4d2ff' : '#ffd9a8');
 }
 
-// ---------- shots: a hard cut on each phrase, every shot slowly pushes in ----------
-const SHOTS = [
-  { t0: 0, t1: 1.45, tod: 'dusk', from: [V3(4, 72, 44), V3(0, 0, -12)], to: [V3(3, 60, 33), V3(0, 2, -14)] },                    // aerial over the town
-  { t0: 1.45, t1: 3.68, tod: 'dusk', from: [V3(1.6, 13.0, -22.5), V3(0, 14.3, -32)], to: [V3(.9, 13.4, -25.2), V3(0, 14.3, -32)] },  // the bell, through the arches
-  { t0: 3.68, t1: 4.55, tod: 'dusk', from: [V3(.6, 5.4, 25), V3(0, 1.3, 6)], to: [V3(.4, 4.7, 22), V3(0, 1.3, 5)] },                  // street: everyone runs
-  { t0: 4.55, t1: 5.57, tod: 'dusk', from: [V3(2.2, 2.9, 14.6), V3(-4.5, 1.6, 8.4)], to: [V3(1.5, 2.6, 13.4), V3(-4.5, 1.6, 8.4)] },   // a door slams
-  { t0: 5.57, t1: 6.72, tod: 'night', from: [V3(WS.x + 5.6, 3.4, WS.z + .4), V3(WS.x - .9, 2.3, WS.z - 2.8)], to: [V3(WS.x + 4.9, 3.2, WS.z + .2), V3(WS.x - .9, 2.4, WS.z - 2.8)] }, // inside: kid at the window
-  { t0: 6.72, t1: 8.38, tod: 'night', from: [V3(-1.8, 13.1, -23.6), V3(0, 14.6, -32)], to: [V3(-1.1, 13.5, -25.8), V3(0, 14.6, -32)] }, // the bell at night
-  { t0: 8.38, t1: 9.20, tod: 'night', from: [V3(WS.x - .35, 2.75, WS.z + 3.9), V3(WS.x, 2.62, WS.z - .7)], to: [V3(WS.x - .2, 2.72, WS.z + 3.0), V3(WS.x, 2.62, WS.z - .7)] }, // shocked face through the window
-  { t0: 9.20, t1: 11.0, tod: 'night', from: [V3(.4, 3.6, 13), V3(.3, 1.3, -6)], to: [V3(.3, 2.8, 7), V3(.3, 1.2, -6)] },              // empty street, brother
-];
-const CAPS = [
-  [.08, 'every night'], [.72, 'at', 'NINE', '#ff52d9'], [1.52, "our town's bell"], [2.40, 'rings', 'ONCE', '#ffd23f'],
-  [3.68, 'everyone'], [4.20, 'runs inside'], [5.57, 'but tonight'], [6.72, 'it rang', 'TWICE', '#ff3d3d'],
-  [8.38, 'and my'], [8.64, 'little brother'], [9.20, 'was still', 'OUTSIDE', '#ff3d3d'],
-];
-const SWINGS = [2.45, 7.0, 7.62];
-function bellAngle(t) { let a = 0; for (const s of SWINGS) { const u = t - s; if (u > 0 && u < 2.2) a += Math.sin(u * 5.2) * .45 * Math.exp(-u * 1.5) * clamp(u / .15); } return a; }
+// ---------- timeline (seconds of the voiceover) ----------
+// bell: damped swings that strike; plus a slow eerie swing while "nobody is in the tower"
+const SWINGS = [1.95, 9.45, 10.05, 47.45, 48.05, 51.85, 52.45, 53.05];
+function bellAngle(t) {
+  let a = 0; for (const s of SWINGS) { const u = t - s; if (u > 0 && u < 2.4) a += Math.sin(u * 5.2) * .45 * Math.exp(-u * 1.5) * clamp(u / .15); }
+  if (t > 29.3 && t < 34.5) a += Math.sin((t - 29.3) * 2.4) * .38 * clamp((t - 29.3) / .4) * (1 - clamp((t - 34) / .5));
+  return a;
+}
+const V = (x, y, z) => V3(x, y, z);
+const L = LAMP.clone().add(V(-1.8, 0, .3));   // brother's spot under the old lamp
+const hide = () => { for (const c of CAST) c.g.visible = false; lantern.visible = false; lanternLight.intensity = 0; key.intensity = 0; };
+function place(c, p, ry = 0) { c.g.visible = true; c.g.position.copy(p); c.g.rotation.set(0, ry, 0); pose(c, 0, 0); c.headG.rotation.set(0, 0, 0); c.armL.rotation.set(0, 0, 0); c.armR.rotation.set(0, 0, 0); }
+function run(c, ph, amp = .85) { pose(c, ph, amp); c.g.position.y = Math.abs(Math.sin(ph)) * .1; }
+function holdLantern(c, swing = 0) {
+  c.armR.rotation.x = -.55 + swing; c.g.updateMatrixWorld(true);
+  lantern.visible = true; lantern.position.copy(c.armR.localToWorld(V(0, -1.35, .1))); lantern.rotation.set(swing * .4, 0, 0);
+  lanternLight.intensity = 9;
+}
+function villagersRun(t) {
+  for (const v of villagers) {
+    const k = clamp((t - v.start) / v.dur), d = v.house.door, inn = v.house.inside;
+    const p = k < .82 ? v.from.clone().lerp(d, io(k / .82) * .9 + k / .82 * .1) : d.clone().lerp(inn, (k - .82) / .18);
+    if (k >= 1) continue;
+    const dir = (k < .82 ? d.clone().sub(v.from) : inn.clone().sub(d));
+    place(v.c, p, Math.atan2(dir.x, dir.z)); v.c.g.scale.setScalar(.78); v.c.setFace('scared');
+    run(v.c, t * 15); v.c.headG.rotation.y = k < .5 ? Math.sin(t * 6) * .25 : 0;
+  }
+}
+function doorsAt(t) {
+  for (const v of villagers) {
+    const tc = v.start + v.dur + .04, u = clamp((t - tc) / .16);
+    v.house.pivot.rotation.y = t < 20 ? (u < 1 ? (1 - u * u) * 1.45 : Math.sin(clamp((t - tc - .16) / .22) * Math.PI) * .1 * Math.exp(-(t - tc - .16) * 6)) : 0;
+  }
+  // home door: open (glowing) while mom waits, slams at 38.35
+  const open = t > 36.9 && t < 38.35 ? 1.45 : (t >= 38.35 && t < 38.6 ? Math.sin(clamp((t - 38.35) / .22) * Math.PI) * .1 : 0);
+  if (t > 30) HOME.pivot.rotation.y = open;
+  const glow = t > 36.9 && t < 38.4 ? 2.2 : 0; HOME.dw.material.emissiveIntensity = glow; doorGlow.intensity = glow ? 40 : 0;
+}
+const kidRoom = V(WS.x - 1.1, 0, WS.z - 1.7), momRoom = V(WS.x + .7, 0, WS.z - 2.0);
 
+// each shot: [t1, tod, from(pos, look), to(pos, look), act(t, u)]; t0 is the previous shot's t1
+const SH = [
+  [1.20, 'dusk', [V(4, 72, 44), V(0, 0, -12)], [V(3, 60, 33), V(0, 2, -14)], () => {}],                                                 // aerial
+  [3.12, 'dusk', [V(1.6, 13.0, -22.5), V(0, 14.3, -32)], [V(.9, 13.4, -25.2), V(0, 14.3, -32)], () => {}],                                // bell rings once
+  [4.16, 'dusk', [V(.6, 5.4, 25), V(0, 1.3, 6)], [V(.4, 4.7, 22), V(0, 1.3, 5)], t => villagersRun(t)],                                   // everyone runs
+  [5.04, 'dusk', [V(2.2, 2.9, 14.6), V(-4.5, 1.6, 8.4)], [V(1.5, 2.6, 13.4), V(-4.5, 1.6, 8.4)], t => villagersRun(t)],                     // a door slams
+  [6.64, 'dusk', [V(.3, 1.1, 15), V(0, 3.2, -20)], [V(.3, 1.3, 11), V(0, 3.6, -20)], () => {}],                                           // empty street: nobody knows why
+  [8.24, 'dusk', [V(WS.x + 5.6, 3.4, WS.z + .4), V(WS.x - .9, 2.3, WS.z - 2.8)], [V(WS.x + 4.9, 3.2, WS.z + .2), V(WS.x - .9, 2.4, WS.z - 2.8)], t => { // we just do
+    place(kid, V(WS.x - .3, 0, WS.z - 2.4), .95); kid.setFace('neutral'); kid.headG.rotation.y = -.15 + Math.sin(t * 1.2) * .05; }],
+  [9.44, 'night', [V(6, 70, 46), V(0, 0, -12)], [V(4, 58, 34), V(0, 2, -14)], () => {}],                                                // night aerial: but tonight
+  [11.12, 'night', [V(-1.8, 13.1, -23.6), V(0, 14.6, -32)], [V(-1.1, 13.5, -25.8), V(0, 14.6, -32)], () => {}],                          // it rang twice
+  [12.16, 'night', [V(WS.x - .35, 2.75, WS.z + 3.9), V(WS.x, 2.62, WS.z - .7)], [V(WS.x - .2, 2.72, WS.z + 3.0), V(WS.x, 2.62, WS.z - .7)], (t, u, t0) => { // shocked at the window
+    place(kid, V(WS.x, Math.sin(clamp((t - t0) / .3) * Math.PI) * .18, WS.z - .9), 0); kid.setFace('shock');
+    const a = -.5 - 1.4 * outC(clamp((t - t0) / .2)); kid.armL.rotation.set(a, 0, -.3); kid.armR.rotation.set(a, 0, .3); }],
+  [13.92, 'night', [V(.4, 3.6, 13), V(.3, 1.3, -6)], [V(.3, 2.8, 7), V(.3, 1.2, -6)], () => { place(brother, L, Math.PI); brother.setFace('neutral'); }], // still outside
+  [15.20, 'night', [V(WS.x + 4.6, 2.9, WS.z - 4.0), V(WS.x + 1.0, 2.0, WS.z - 2.2)], [V(WS.x + 4.1, 2.8, WS.z - 3.7), V(WS.x + 1.0, 2.0, WS.z - 2.2)], t => { // grabs the lantern
+    place(kid, V(WS.x + .5, 0, WS.z - 2.4), 1.25); kid.setFace('worried');
+    if (t < 14.45) { lantern.visible = true; lantern.position.set(STOOL.x, 1.62, STOOL.z); lanternLight.intensity = 6; kid.armR.rotation.x = -1.1 * clamp((t - 13.92) / .5); }
+    else holdLantern(kid, -.5 * (1 - clamp((t - 14.45) / .4))); }],
+  [16.72, 'night', [V(.4, 2.5, 12.5), V(.2, 1.5, 4)], [V(.4, 2.3, 13.5), V(.2, 1.5, 6)], (t, u) => {                                   // runs into the street
+    place(kid, V(.2, 0, 3 + u * 5), 0); kid.setFace('worried'); run(kid, t * 14, .8); holdLantern(kid, Math.sin(t * 14) * .25); }],
+  [18.48, 'night', [V(-2.6, 2.4, -7.4), V(-3.7, 1.9, -1.9)], [V(-2.8, 2.3, -6.6), V(-3.7, 1.9, -1.9)], t => {                                  // every door was locked
+    place(kid, V(-2.9, 0, -1.7), -Math.PI / 2 - .25); kid.setFace('worried'); keyOn(V(-1.5, 4, -6), V(-3.3, 2, -1.8), 14);
+    const knock = [17.0, 17.3, 17.6, 18.0].some(k => t > k && t < k + .12);
+    kid.armL.rotation.x = knock ? -1.75 : -1.45; holdLantern(kid);
+    H3.pivot.rotation.y = knock ? .02 : 0; }],
+  [20.48, 'night', [V(.5, 5.0, 17), V(0, 1.6, -8)], [V(.4, 4.4, 14), V(0, 1.6, -8)], (t, u) => {                                    // every window was dark
+    place(kid, V(.3, 0, 4 - u * 3), Math.PI); kid.setFace('worried'); run(kid, t * 9, .5); holdLantern(kid, Math.sin(t * 9) * .15); }],
+  [22.00, 'night', [V(1.9, 3.1, 7.4), V(.9, 1.6, -5)], [V(1.8, 2.9, 6.4), V(.9, 1.6, -5)], () => {                                     // then I saw him
+    place(kid, V(-.7, 0, 3.0), Math.PI + .15); holdLantern(kid); place(brother, L, Math.PI); brother.setFace('neutral'); }],
+  [23.44, 'night', [V(2.0, 1.5, -12.2), V(L.x, 1.6, L.z)], [V(1.9, 1.5, -11.2), V(L.x, 1.7, L.z)], () => {                             // under the old lamp
+    keyOn(V(L.x + 1.5, 3, L.z - 4), V(L.x, 1.6, L.z), 16, '#cfd8ff'); place(brother, L, Math.PI); brother.setFace('neutral'); brother.headG.rotation.x = -.35; }],
+  [25.20, 'night', [V(L.x + .6, 1.3, L.z + 2.2), V(0, 13.5, -32)], [V(L.x + .5, 1.2, L.z + 1.6), V(0, 14.2, -32)], () => {             // staring at the bell tower
+    place(brother, L, Math.PI); brother.headG.rotation.x = -.35; }],
+  [26.32, 'night', [V(.65, 2.7, -1.6), V(.3, 2.5, 2.6)], [V(.6, 2.65, -1.0), V(.3, 2.5, 2.6)], () => {                                   // THEO!
+    place(kid, V(.3, 0, 2.6), Math.PI); kid.setFace('shout'); kid.armL.rotation.x = -.3; holdLantern(kid, -.9); }],
+  [27.68, 'night', [V(2.4, 2.9, .9), V(L.x, 1.3, L.z)], [V(2.2, 2.7, -.4), V(L.x, 1.3, L.z)], () => {                              // he didn't move
+    place(brother, L, Math.PI); brother.headG.rotation.x = -.35; }],
+  [29.52, 'night', [V(2.3, 1.6, -12.6), V(L.x, 2.0, L.z)], [V(2.2, 1.6, -11.8), V(L.x, 2.1, L.z)], t => {                             // he just pointed up
+    keyOn(V(L.x + 1.5, 3, L.z - 4), V(L.x, 1.8, L.z), 16, '#cfd8ff'); place(brother, L, Math.PI); brother.setFace('neutral'); brother.headG.rotation.x = -.4;
+    brother.armR.rotation.x = -2.9 * outC(clamp((t - 28.0) / .35)); }],
+  [31.28, 'night', [V(-1.8, 13.1, -23.6), V(0, 14.6, -32)], [V(-1.2, 13.4, -25.2), V(0, 14.6, -32)], () => {}],                        // the bell was swinging
+  [33.76, 'night', [V(3, 9, -11), V(0, 14.8, -32)], [V(2.4, 10.2, -15.5), V(0, 14.8, -32)], () => {}],                                 // nobody in the tower
+  [35.04, 'night', [V(.2, 2.4, -10.6), V(.5, 1.4, -5.3)], [V(.25, 2.3, -9.8), V(.5, 1.4, -5.3)], t => {                                  // grabbed his hand
+    keyOn(V(.5, 3.5, -9), V(.4, 1.8, -5.3), 16, '#cfd8ff'); place(kid, V(-.2, 0, -5.1), Math.PI / 2 + .4); kid.setFace('worried'); holdLantern(kid);
+    kid.armL.rotation.x = -1.2 * outC(clamp((t - 33.9) / .3));
+    place(brother, L, -Math.PI / 2 - .2); brother.setFace('scared'); brother.armR.rotation.x = -1.0 * outC(clamp((t - 34.1) / .3)); }],
+  [37.12, 'night', [V(.4, 2.8, 4.8), V(.4, 1.2, -3)], [V(.4, 2.8, 8.2), V(.4, 1.2, .4)], (t, u) => {                                    // ran home
+    const z = -4 + u * 7; place(kid, V(-.3, 0, z), 0); kid.setFace('worried'); run(kid, t * 15); holdLantern(kid, Math.sin(t * 15) * .25);
+    kid.armL.rotation.set(-.3, 0, .5); place(brother, V(.9, 0, z - .2), 0); brother.setFace('scared'); run(brother, t * 15 + 1); brother.armR.rotation.set(-.3, 0, -.5); }],
+  [38.56, 'night', [V(-4.5, 4.6, 19.5), V(3.6, 1.6, 8)], [V(-4.0, 4.4, 18.6), V(3.6, 1.6, 8)], t => {                                     // mom pulls us inside
+    keyOn(V(0, 4, 10), V(3.6, 2, 8), 22, '#ffd2a0'); place(mom, HOME.step.clone().add(V(-.3, 0, 0)), -Math.PI / 2); mom.setFace('worried'); mom.armR.rotation.x = -1.3 + Math.sin(t * 8) * .25;
+    const k = clamp((t - 37.2) / 1.0);
+    if (k < 1) { const p = V(.6, 0, 9.2).lerp(HOME.door, k); place(kid, p, Math.PI / 2 - .2); run(kid, t * 15); holdLantern(kid, Math.sin(t * 15) * .2); kid.setFace('worried');
+      place(brother, p.clone().add(V(-.5, 0, -.9)), Math.PI / 2 - .3); run(brother, t * 15 + 1); brother.setFace('scared'); }
+    if (t > 38.25) mom.g.visible = false; }],
+  [40.08, 'night', [V(WS.x - 2.4, 2.3, roomDoorZ + 1.5), V(WS.x - 3.7, 1.75, roomDoorZ + .55)], [V(WS.x - 2.7, 2.1, roomDoorZ + 1.2), V(WS.x - 3.7, 1.75, roomDoorZ + .55)], t => { // locked the door
+    bolt.position.z = roomDoorZ + .55 + .42 * io(clamp((t - 38.95) / .18)); }],
+  [42.32, 'night', [V(WS.x + 3.6, 3.1, WS.z + 1.2), V(momRoom.x, 2.8, momRoom.z)], [V(WS.x + 3.2, 3.0, WS.z + .8), V(momRoom.x, 2.8, momRoom.z)], t => { // "you heard it twice?"
+    place(mom, momRoom, .9); mom.setFace('worried'); mom.headG.rotation.x = .12; mom.km.color.set(mom.skin); }],
+  [43.52, 'night', [V(WS.x + 1.6, 2.7, WS.z + 1.1), V(kidRoom.x, 2.4, kidRoom.z)], [V(WS.x + 1.3, 2.65, WS.z + .8), V(kidRoom.x, 2.4, kidRoom.z)], t => { // I nodded
+    place(kid, kidRoom, .7); kid.setFace('worried'); kid.headG.rotation.x = Math.max(0, Math.sin((t - 42.5) * 9)) * .3 * clamp((43.3 - t) / .3); }],
+  [44.96, 'night', [V(WS.x + 3.0, 3.0, WS.z + .7), V(momRoom.x, 2.9, momRoom.z)], [V(WS.x + 2.5, 2.95, WS.z + .2), V(momRoom.x, 2.9, momRoom.z)], t => { // she went pale
+    place(mom, momRoom, .9); const p = clamp((t - 43.7) / .5); mom.setFace(p > .5 ? 'pale' : 'worried');
+    mom.km.color.set(mom.skin).lerp(new THREE.Color('#f7f5f1'), p); }],
+  [47.20, 'night', [V(.6, 1.4, -4), V(0, 13, -32)], [V(.5, 1.6, -8), V(0, 13.5, -32)], () => {}],                                      // the last time it rang twice
+  [49.92, 'dusk', [V(.5, 3.0, 14), V(0, 4, -20)], [V(.4, 2.6, 11), V(0, 5, -20)], () => {                                               // a hundred years ago (sepia)
+    for (const v of villagers) { place(v.c, v.stand, Math.PI); v.c.setFace('neutral'); v.c.headG.rotation.x = -.3; v.c.g.scale.setScalar(.85); } }],
+  [51.44, 'day', [V(4, 72, 44), V(0, 0, -12)], [V(3, 60, 33), V(0, 2, -14)], () => {}],                                                // the next morning
+  [54.60, 'day', [V(1.6, 13.0, -22.5), V(0, 14.3, -32)], [V(.9, 13.4, -25.2), V(0, 14.3, -32)], () => {}],                             // rang three times
+  [57.60, 'day', [V(WS.x - .2, 2.9, WS.z + 6.4), V(WS.x, 2.5, WS.z - 1.0)], [V(WS.x - .1, 2.85, WS.z + 5.4), V(WS.x, 2.5, WS.z - 1.0)], t => { // the family at the window
+    place(kid, V(WS.x - .75, 0, WS.z - .9), 0); kid.setFace('shock'); place(brother, V(WS.x + .55, 0, WS.z - .6), 0); brother.setFace('shock');
+    place(mom, V(WS.x + .1, 0, WS.z - 1.9), 0); mom.setFace('shock'); mom.km.color.set(mom.skin); }],
+  [60.00, 'day', [V(.4, 1.2, -6), V(0, 14, -32)], [V(.3, 1.4, -10), V(0, 14.5, -32)], () => {}],                                       // last look at the tower
+];
+let _t0 = 0; const SHOTS = SH.map(([t1, tod, from, to, act]) => { const s = { t0: _t0, t1, tod, from, to, act }; _t0 = t1; return s; });
+
+// captions: [start, line, keyword line, colour]
+const P = '#ff52d9', Y = '#ffd23f', RD = '#ff3d3d', G = '#4fe36b', PU = '#b98cff';
+const CAPS = [
+  [0, 'every night'], [.64, 'at', 'NINE', P], [1.20, "our town's bell"], [2.0, 'rings', 'ONCE', Y], [3.12, 'everyone'], [3.68, 'runs inside'],
+  [5.04, 'nobody knows'], [6.08, 'why'], [6.64, 'we just do'], [8.24, 'but tonight'], [9.44, 'it rang', 'TWICE', RD], [11.12, 'and my'],
+  [11.52, 'little brother'], [12.16, 'was still', 'OUTSIDE', RD], [13.92, 'i grabbed'], [14.56, 'my lantern'], [15.20, 'and ran'],
+  [15.68, 'into the street'], [16.72, 'every door'], [17.44, 'was', 'LOCKED', RD], [18.48, 'every window'], [19.20, 'was', 'DARK', PU],
+  [20.48, 'then i saw him'], [22.0, 'standing under'], [22.64, 'the old lamp'], [23.44, 'staring at'], [23.84, 'the bell tower'],
+  [25.20, '', 'THEO!', Y], [26.32, "he didn't move"], [27.68, 'he just'], [28.08, 'pointed', 'UP', Y], [29.52, 'the bell'], [30.08, 'was swinging'],
+  [31.28, 'but nobody'], [32.0, 'was in', 'THE TOWER', RD], [33.76, 'i grabbed his hand'], [35.04, 'and we ran home'], [35.76, 'as fast as we could'],
+  [37.12, 'mom pulled us'], [38.08, 'inside'], [38.56, 'and locked', 'THE DOOR', G], [40.08, 'you heard it', 'TWICE?', RD], [41.04, 'she whispered'],
+  [42.32, 'i nodded'], [43.52, 'she went', 'PALE', PU], [44.96, 'the last time'], [45.76, 'it rang twice'], [47.20, 'was a', 'HUNDRED YEARS AGO', P],
+  [49.92, 'the next morning'], [51.44, 'the bell rang', 'THREE TIMES', RD], [54.6, null],
+];
 function caption(t) {
   let cur = null; for (const c of CAPS) if (t >= c[0]) cur = c;
-  if (!cur || t > 10.75) return;
+  if (!cur || cur[1] === null) return;
   const pop = 1 + .12 * (1 - outC(clamp((t - cur[0]) / .1)));
   octx.save(); octx.translate(W / 2, 1320); octx.scale(pop, pop); octx.textAlign = 'center'; octx.lineJoin = 'round';
   const draw = (txt, y, size, col) => {
+    if (!txt) return;
     octx.font = `900 ${size}px Nunito`;
     octx.shadowColor = 'rgba(0,0,0,.45)'; octx.shadowBlur = 10; octx.shadowOffsetY = 4;
     octx.lineWidth = size * .17; octx.strokeStyle = '#1e1a26'; octx.strokeText(txt, 0, y);
     octx.shadowColor = 'transparent'; octx.fillStyle = col; octx.fillText(txt, 0, y);
   };
   draw(cur[1], 0, 68, '#ffffff');
-  if (cur[2]) draw(cur[2], 82, 76, cur[3]);
+  if (cur[2]) draw(cur[2], cur[1] ? 82 : 20, cur[1] ? 76 : 96, cur[3]);
   octx.restore();
 }
 
@@ -362,50 +512,26 @@ window.renderFrame = function (f) {
   const u = io(clamp((t - sh.t0) / (sh.t1 - sh.t0)));
   const pos = sh.from[0].clone().lerp(sh.to[0], u), look = sh.from[1].clone().lerp(sh.to[1], u);
   let jx = Math.sin(t * 1.7) * .03, jy = Math.cos(t * 1.3) * .03;
-  { const d = t - (villagers[0].start + villagers[0].dur + .2); if (d > 0 && d < .25) { jx += Math.sin(d * 90) * .06 * (1 - d / .25); jy += Math.cos(d * 75) * .05 * (1 - d / .25); } }
-  for (const s of SWINGS.slice(1)) { const d = t - s - .3; if (d > 0 && d < .3) { jx += Math.sin(d * 80) * .12 * (1 - d / .3); jy += Math.cos(d * 70) * .1 * (1 - d / .3); } }
+  const jolt = (at, amp, len = .28) => { const d = t - at; if (d > 0 && d < len) { jx += Math.sin(d * 85) * amp * (1 - d / len); jy += Math.cos(d * 72) * amp * .8 * (1 - d / len); } };
+  jolt(villagers[0].start + villagers[0].dur + .2, .06);           // door slam
+  for (const s of [9.45, 10.05, 51.85, 52.45, 53.05]) jolt(s + .3, .12, .3); // bell strikes
+  jolt(25.25, .08, .4); jolt(38.95, .05); jolt(38.35, .06);         // shout, bolt, home door
   pos.sub(look).multiplyScalar(LENS_K).add(look);
   camera.position.set(pos.x + jx, pos.y + jy, pos.z); camera.lookAt(look);
-  setTime(sh.tod, look.z > 100 ? WS.clone() : (sh.t0 >= 3.6 && sh.t0 < 5 ? V3(0, 0, 6) : look));
+  setTime(sh.tod, look.z > 100 || pos.z > 100 ? WS.clone() : (sh.t0 >= 3 && sh.t0 < 5 ? V3(0, 0, 6) : look));
 
-  bellPivot.rotation.z = bellAngle(t);
-  // villagers run to their door and step inside; the doors swing shut behind them
-  for (const v of villagers) {
-    v.c.g.scale.setScalar(.78);
-    const k = clamp((t - v.start) / v.dur), d = v.house.door, inn = v.house.inside;
-    const p = k < .82 ? v.from.clone().lerp(d, io(k / .82) * .9 + k / .82 * .1) : d.clone().lerp(inn, (k - .82) / .18);
-    v.c.g.position.copy(p); v.c.g.visible = t >= 3.0 && t < 5.57 && k < 1;
-    const dir = (k < .82 ? d.clone().sub(v.from) : inn.clone().sub(d)); v.c.g.rotation.y = Math.atan2(dir.x, dir.z);
-    pose(v.c, t * 15, .85); v.c.g.position.y = Math.abs(Math.sin(t * 15)) * .1;
-    v.c.headG.rotation.y = k < .5 ? Math.sin(t * 6) * .25 : 0;     // glance back over the shoulder
-  }
-  villagers.forEach(v => {
-    // open (swung inward) while they run up; slams shut just after they are inside, with a little bounce
-    const tc = v.start + v.dur + .04, u = clamp((t - tc) / .16);
-    const ang = u < 1 ? (1 - u * u) * 1.45 : Math.sin(clamp((t - tc - .16) / .22) * Math.PI) * .1 * Math.exp(-(t - tc - .16) * 6);
-    v.house.pivot.rotation.y = ang;
-  });
-
-  // kid at the window: worried, then shocked (a little jump back)
-  kid.setFace(t >= 8.38 ? 'shock' : 'worried');
-  pose(kid, 0, 0); kid.armL.rotation.x = -.55; kid.armR.rotation.x = -.55;
-  kid.g.rotation.y = t < 8.38 ? .95 : 0;
-  kid.headG.rotation.y = t < 8.38 ? -.15 + Math.sin(t * 1.2) * .05 : 0;
-  const jump = t >= 8.38 ? Math.sin(clamp((t - 8.38) / .3) * Math.PI) * .18 : 0;
-  kid.g.position.set(WS.x - (t < 8.38 ? .3 : 0), jump, WS.z + (t < 8.38 ? -2.4 : -.9)); kid.headG.rotation.x = t >= 8.38 ? -.08 * Math.exp(-(t - 8.38) * 4) : 0;
-  if (t >= 8.38) { kid.armL.rotation.x = -.5 - 1.4 * outC(clamp((t - 8.38) / .2)); kid.armR.rotation.x = kid.armL.rotation.x; kid.armL.rotation.z = -.3; kid.armR.rotation.z = .3; } else { kid.armL.rotation.z = 0; kid.armR.rotation.z = 0; }
-
-  // brother alone under the lamp, back to the camera; turns his head at the very end
-  brother.g.position.set(LAMP.x - 1.8, 0, LAMP.z + .3); brother.g.visible = t >= 9.20;
-  brother.g.rotation.y = Math.PI; pose(brother, 0, 0);
-  const turn = io(clamp((t - 10.1) / .45)); brother.headG.rotation.y = turn * 1.25; brother.setFace(turn > .5 ? 'scared' : 'neutral');
+  hide(); bellPivot.rotation.z = bellAngle(t); doorsAt(t); bolt.position.z = roomDoorZ + .55 + (t > 39.1 ? .42 : 0);
+  sh.act(t, u, sh.t0);
 
   bloom.strength = sh.tod === 'night' ? .2 : 0;
   composer.render();
-  octx.imageSmoothingQuality = 'high'; octx.drawImage(renderer.domElement, 0, 0, W, H);
+  const sepia = t >= 47.2 && t < 49.92;
+  octx.filter = sepia ? 'sepia(.85) contrast(1.08) brightness(.92)' : 'none';
+  octx.imageSmoothingQuality = 'high'; octx.drawImage(renderer.domElement, 0, 0, W, H); octx.filter = 'none';
   const vg = octx.createRadialGradient(W / 2, H * .45, H * .32, W / 2, H * .5, H * .8);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.3)'); octx.fillStyle = vg; octx.fillRect(0, 0, W, H);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${sepia ? .6 : .3})`); octx.fillStyle = vg; octx.fillRect(0, 0, W, H);
+  if (sepia) { const r = rng(f); octx.fillStyle = 'rgba(40,25,10,.25)'; for (let i = 0; i < 30; i++) octx.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); octx.fillRect(r() * W, 0, 2, H); }
   caption(t);
-  if (t > 10.6) { octx.fillStyle = `rgba(0,0,0,${clamp((t - 10.6) / .4)})`; octx.fillRect(0, 0, W, H); }
+  if (t > 59.0) { octx.fillStyle = `rgba(0,0,0,${clamp((t - 59.0) / .8)})`; octx.fillRect(0, 0, W, H); }
 };
 window.grab = q => out.toDataURL('image/jpeg', q);

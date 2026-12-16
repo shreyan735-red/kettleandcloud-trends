@@ -1,6 +1,6 @@
 // Run from a reel folder.
 //   node render.js stills 1.5,4.2,9.0   -> stills/s_<t>.jpg
-//   node render.js video out.mp4        -> silent H.264 video of the whole reel
+//   node render.js video out.mp4 [f0 f1] -> silent H.264 video of the reel (or frames f0..f1-1)
 // Uses Playwright's Chromium (set CHROME=/path/to/chrome to override).
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
@@ -24,7 +24,8 @@ const fs = require('fs');
   } else {
     const out = process.argv[3] || 'out_silent.mp4';
     const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', out], { stdio: ['pipe', 'inherit', 'inherit'] });
-    for (let f = 0; f < total; f++) {
+    const f0 = +(process.argv[4] || 0), f1 = Math.min(total, +(process.argv[5] || total));
+    for (let f = f0; f < f1; f++) {
       const d = await frame(f, .95);
       if (!ff.stdin.write(Buffer.from(d.split(',')[1], 'base64'))) await new Promise(r => ff.stdin.once('drain', r));
       if (f % 60 === 0) console.log(`frame ${f}/${total}`);
